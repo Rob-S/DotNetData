@@ -14,8 +14,55 @@
 [Collections.Generic.Dictionary[String, Object]] $Script:Configuration = New-Object -TypeName 'Collections.Generic.Dictionary[String, Object]'
 
 
+function Get-MessagesForError {
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
+   [OutputType([string[]])]
+   Param (
+      [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
+      [Management.Automation.ErrorRecord] $ErrorRecord,
+      [Parameter(Position = 1, Mandatory = $true, ValueFromPipeline = $false)]
+      [string] $Activity
+   )
+   [bool] $hasInnerException = $er.Exception.InnerException
+   [string] $outerExceptionMessage = if ($hasInnerException -and $er.Exception.Message.EndsWith("$($er.Exception.InnerException.Message)`"")) {
+      $er.Exception.Message.Substring(0, $er.Exception.Message.Length - $er.Exception.InnerException.Message.Length - 4).Trim()
+   }
+   else {
+      $er.Exception.Message
+   }
+   Write-Output -InputObject "${Activity} threw $($er.Exception.GetType().FullName): ${outerExceptionMessage}"
+   if ($hasInnerException) {
+      Write-Output -InputObject "Inner Exception: $($er.Exception.InnerException.GetType().FullName): $($er.Exception.InnerException.Message)"
+   }
+} # function Get-MessagesForError
+
+
+function Format-CallStackFrame {
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
+   [OutputType([string[]])]
+   Param (
+      [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
+      [Management.Automation.CallStackFrame[]] $CallStackFrame,
+      [Parameter(Position = 1, Mandatory = $false, ValueFromPipeline = $false)]
+      [string] $Prefix = ''
+   )
+
+   Begin {
+   }
+
+   Process {
+      foreach ($csf in $CallStackFrame) {
+         Write-Output -InputObject "${Prefix}$($csf.FunctionName) at $($csf.ScriptName): line $($csf.ScriptLineNumber)"
+      }
+   }
+
+   End {
+   }
+
+} # function Format-CallStackFrame
+
 function Get-CallStackFunctionAndLocation {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([string[]])]
    Param (
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
@@ -29,24 +76,21 @@ function Get-CallStackFunctionAndLocation {
       $CallStackCount = 1
    }
 
-   if ($CallStackFrame -eq $null) {
+   if ($null -eq $CallStackFrame) {
       [int] $start = 1
    }
    else {
       [int] $start = 2
-      Write-Output -InputObject "in $($CallStackFrame.FunctionName) at $($CallStackFrame.ScriptName): $($CallStackFrame.ScriptLineNumber)"
+      Format-CallStackFrame -CallStackFrame $CallStackFrame -Prefix 'in '
    }
 
-   for ($i = $start; $i -le $CallStackCount; $i += 1) {
-      [Management.Automation.CallStackFrame] $csf = (gcs)[$i]
-      Write-Output -InputObject "in $($csf.FunctionName) at $($csf.ScriptName): $($csf.ScriptLineNumber)"
-   }
+   Format-CallStackFrame -CallStackFrame (gcs)[$start..$CallStackCount] -Prefix 'in '
 
 }
 
 
 function Write-DotNetDataConfiguration {
-   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $true)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.DataRowCollection])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $false)]
@@ -104,7 +148,7 @@ function Write-DotNetDataConfiguration {
 
    }
    [Microsoft.PowerShell.Commands.MemberDefinition] $member = Get-Member -InputObject $config -Name $DBMS
-   if ($member -eq $null) {
+   if ($null -eq $member) {
       Add-Member -InputObject $config -MemberType 'NoteProperty' -Name $DBMS -Value $InputObject
    }
    else {
@@ -121,7 +165,7 @@ function Write-DotNetDataConfiguration {
          [Object[]] $userConfigJSON = Get-Content -Path $userConfigFilePath
          [Object] $userConfig = $userConfigJSON | ConvertFrom-Json
          [Microsoft.PowerShell.Commands.MemberDefinition] $member = Get-Member -InputObject $userConfig -Name $DBMS
-         if ($member -ne $null) {
+         if ($null -ne $member) {
             Write-Warning -Message "User configuration for ${DBMS} also exists; will override System configuration"
          }
       }
@@ -131,7 +175,7 @@ function Write-DotNetDataConfiguration {
 
 
 function Get-DotNetDataConfiguration {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.DataRowCollection])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
@@ -149,7 +193,7 @@ function Get-DotNetDataConfiguration {
       [Object[]] $configJSON = Get-Content -Path $userConfigFilePath
       [Object] $config = $configJSON | ConvertFrom-Json
       [Microsoft.PowerShell.Commands.MemberDefinition] $member = Get-Member -InputObject $config -Name $DBMS
-      if ($member -ne $null) {
+      if ($null -ne $member) {
          [Object] $dbmsConfig = $config.$DBMS
          Write-Output -InputObject $dbmsConfig
          $missingConfig = $false
@@ -167,7 +211,7 @@ function Get-DotNetDataConfiguration {
          [Object[]] $configJSON = Get-Content -Path $systemConfigFilePath
          [Object] $config = $configJSON | ConvertFrom-Json
          [Microsoft.PowerShell.Commands.MemberDefinition] $member = Get-Member -InputObject $config -Name $DBMS
-         if ($member -ne $null) {
+         if ($null -ne $member) {
             [Object] $dbmsConfig = $config.$DBMS
             Write-Output -InputObject $dbmsConfig
             $missingConfig = $false
@@ -217,7 +261,7 @@ function Test-IsTypeLoaded {
 
 
 function Import-Dll {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    Param (
       [Parameter(ParameterSetName = 'UsingAddType')]
       [Switch] $UsingAddType,
@@ -255,32 +299,38 @@ function Import-Dll {
                      Add-Type -LiteralPath $dllPath -Verbose
                   } # try
                   catch [Reflection.ReflectionTypeLoadException] {
-                     [Management.Automation.ErrorRecord] $er1 = $_
+                     [Management.Automation.ErrorRecord] $er = $_
                      [String[]] $msgs = @(
-                        ('HResult 0x{0:X8}' -f $er1.Exception.HResult)
-                        $er1.Exception.GetBaseException()
-                        $er1.Exception.GetBaseException().LoaderExceptions
+                        ('HResult 0x{0:X8}' -f $er.Exception.HResult)
+                        $er.Exception.GetBaseException()
+                        $er.Exception.GetBaseException().LoaderExceptions
                         Get-CallStackFunctionAndLocation -CallStackCount $CallStackCount
                      )
                      Write-Warning -Message @( $msgs; $Global:Error[0..($Global:Error.Count - $errorStartIndex - 1)] ) -join "$([Environment]::NewLine)         "
-                     Write-Error -ErrorRecord $er1 -CategoryActivity $er1.CategoryInfo.Activity -CategoryTargetName $er1.CategoryInfo.TargetName -CategoryTargetType $er1.CategoryInfo.TargetType
+                     Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
                   }
                   catch {
-                     [Management.Automation.ErrorRecord] $er1 = $_
+                     [Management.Automation.ErrorRecord] $er = $_
                      [string[]] $msgs = @(
-                        if ($er1.Exception.HResult -eq 0x80131515) {
-                           'HResult 0x80131515 indicates the DLL file has been downloaded from the Internet and is currently blocked.', "In the Properties of the file, please `"Unblock`" the file `"$($aDllName)`"", 'Then close and re-open the PowerShell session - PowerShell 5.1 caches assembly load failures. If you try to run your script in the same session, it ignores the fact that the file is now unblocked and will repeat the same error message.'
+                        Get-MessagesForError -ErrorRecord $er -Activity "Add-Type -LiteralPath '${dllPath}'"
+                        if ($er.Exception.HResult -eq 0x80131515) {
+                           'HResult 0x80131515 indicates the DLL file has been downloaded from the Internet and is currently blocked.'
+                           "In the Properties of the file, please `"Unblock`" the file `"$($aDllName)`""
+                           'Then close and re-open the PowerShell session - PowerShell 5.1 caches assembly load failures.',
+                           'If you try to run your script in the same session, it ignores the fact that the file is now unblocked and will repeat the same error message.'
                         }
-                        elseif ($er1.Exception.HResult -eq 0x80131602) {
-                           $er1.Exception.GetBaseException(), $er1.Exception.GetBaseException().LoaderExceptions
+                        elseif ($er.Exception.HResult -eq 0x80131602) {
+                           $er.Exception.GetBaseException()
+                           $er.Exception.GetBaseException().LoaderExceptions
                         }
                         else {
-                           'HResult 0x{0:X8}' -f $er1.Exception.HResult, $er1.Exception.GetBaseException()
+                           'HResult 0x{0:X8}' -f $er.Exception.HResult
+                           $er.Exception.GetBaseException()
                         }
                         Get-CallStackFunctionAndLocation -CallStackCount $CallStackCount
                      )
                      Write-Warning -Message @($msgs; $Global:Error[0..($Global:Error.Count - $errorStartIndex - 1)] ) -join "$([Environment]::NewLine)         "
-                     Write-Error -ErrorRecord $er1 -CategoryActivity $er1.CategoryInfo.Activity -CategoryTargetName $er1.CategoryInfo.TargetName -CategoryTargetType $er1.CategoryInfo.TargetType
+                     Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
                   } # catch
 
                } # if ( Test-Path -LiteralPath $dllPath )
@@ -323,9 +373,13 @@ function Import-Dll {
                   }
                   catch {
                   # ErrorRecord
-                     [Management.Automation.ErrorRecord] $er1 = $_
-                     [String] $activity = "Calling [Reflection.Assembly]::LoadFrom('${aDllName}')"
-                     Write-Error -ErrorRecord $er1 -CategoryActivity $activity -CategoryTargetName $aDllName -CategoryTargetType 'Parameter'
+                     [Management.Automation.ErrorRecord] $er = $_
+                     [string[]] $msgs = @(
+                        Get-MessagesForError -ErrorRecord $er -Activity "Calling [Reflection.Assembly]::LoadFrom('${aDllName}')"
+                        Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
+                     )
+                     Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
+                     Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
                   }
                } # else (needs loaded)
 
@@ -358,23 +412,27 @@ function Import-Dll {
                   }
                   catch {
                   # ErrorRecord
-                     [Management.Automation.ErrorRecord] $er1 = $_
-                     [String] $activity = "Calling [Reflection.Assembly]::LoadWithPartialName('${aDllName}')"
-                     Write-Error -ErrorRecord $er1 -CategoryActivity $activity -CategoryTargetName $aDllName -CategoryTargetType 'Parameter'
+                     [Management.Automation.ErrorRecord] $er = $_
+                     [string[]] $msgs = @(
+                        Get-MessagesForError -ErrorRecord $er -Activity "Calling [Reflection.Assembly]::LoadWithPartialName('${aDllName}')"
+                        Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
+                     )
+                     Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
+                     Write-Error -ErrorRecord $er -CategoryActivity $activity -CategoryTargetName $aDllName -CategoryTargetType 'Parameter'
                   }
                } # else (needs loaded)
 
-               default {
-               # Error Message with location in this module
-                  [String[]] $msgs = @(
-                     "Unrecognized ParameterSetName '$($PSCmdlet.ParameterSetName)'"
-                     Get-CallStackFunctionAndLocation -CallStackCount $CallStackCount
-                  )
-                  [String] $activity = "switch ('$($PSCmdlet.ParameterSetName)')"
-                  Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -Category ([Management.Automation.ErrorCategory]::NotImplemented) -CategoryReason 'Coding error in module!' -CategoryActivity $activity -CategoryTargetName $MyInvocation.MyCommand.Name -CategoryTargetType 'Module'
-               }
-
             } # 'UsingLoadWithPartialName'
+
+            default {
+            # Error Message with location in this module
+               [String[]] $msgs = @(
+                  "Unrecognized ParameterSetName '$($PSCmdlet.ParameterSetName)'"
+                  Get-CallStackFunctionAndLocation -CallStackCount $CallStackCount
+               )
+               [String] $activity = "switch ('$($PSCmdlet.ParameterSetName)')"
+               Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -Category ([Management.Automation.ErrorCategory]::NotImplemented) -CategoryReason 'Coding error in module!' -CategoryActivity $activity -CategoryTargetName $MyInvocation.MyCommand.Name -CategoryTargetType 'Module'
+            }
 
          } # switch ($PSCmdlet.ParameterSetName)
 
@@ -389,7 +447,7 @@ function Import-Dll {
 
 
 function Get-CredentialForUserName {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Management.Automation.PSCredential])]
    Param (
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $false)]
@@ -400,16 +458,9 @@ function Get-CredentialForUserName {
       [AllowNull()]
       [AllowEmptyString()]
       [String] $LogFilePath = [NullString]::Value,
-      [Parameter(Position = 3, Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
-
-   if ($CallStackFrame -eq $NULL) {
-      [Management.Automation.CallStackFrame] $CallStackFrame = (gcs)[1]
-   }
 
    if ($CallStackCount -eq -1) {
       $CallStackCount = 2
@@ -430,21 +481,22 @@ function Get-CredentialForUserName {
    if ($exists) {
 
       [Collections.Hashtable] $credMap = Import-Clixml -LiteralPath $credFilePath
-      [Management.Automation.CallStackFrame] $csf0 = (gcs)[0]; if ($credMap.ContainsKey($Server) -and [NullString]::Value, $null -notcontains $credMap[$Server].Password) {
-         [object] $obj = $credMap[$Server]
-         $csf0 = (gcs)[0]; if ($obj -eq $null) {
+      [string] $lowerServer = $Server.ToLower()
+      [Management.Automation.CallStackFrame] $csf0 = (gcs)[0]; if ($credMap.ContainsKey($lowerServer) -and [NullString]::Value, $null -notcontains $credMap[$lowerServer].Password) {
+         [object] $obj = $credMap[$lowerServer]
+         $csf0 = (gcs)[0]; if ($null -eq $obj) {
             [String] $msg = "$($MyInvocation.MyCommand.Name): Null value retrieved from password file `"${credFilePath}`" for UserName '${UserName}' Server '${Server}'"
          }
       }
       elseif ($credMap.ContainsKey('') -and [NullString]::Value, $null -notcontains $credMap[''].Password) {
          [object] $obj = $credMap['']
-         $csf0 = (gcs)[0]; if ($obj -eq $null) {
+         $csf0 = (gcs)[0]; if ($null -eq $obj) {
             [String] $msg = "Null value retrieved from password file `"${credFilePath}`" for default for UserName '${UserName}'"
          }
       }
       else {
          [object] $obj = $null
-         if ($Server -eq $null) {
+         if ($null -eq $Server) {
             [String] $msg = "For user '${UserName}' credentials, Server not specified and no default exists."
          }
          else {
@@ -452,7 +504,7 @@ function Get-CredentialForUserName {
          }
       }
 
-      if ($obj -eq $null) {
+      if ($null -eq $obj) {
       # Error Message with location of calling statement
          [string[]] $msgs = @(
             $msg

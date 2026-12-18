@@ -100,11 +100,11 @@ function Test-MySQL {
          Write-ErrorRecord -ErrorRecord $er1
       } # Catch
       Finally {
-         if ($ds1 -ne $null) {
+         if ($null -ne $ds1) {
             $ds1.Dispose()
             [Data.DataSet] $ds1 = $NULL
          }
-         if ($ds2 -ne $null) {
+         if ($null -ne $ds2) {
             $ds2.Dispose()
             [Data.DataSet] $ds2 = $NULL
          }

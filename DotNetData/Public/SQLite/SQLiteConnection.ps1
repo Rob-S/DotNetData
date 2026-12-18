@@ -111,7 +111,7 @@ Call before New-SQLiteConnection to load types needed for parameters there.
 #>
 
 function Test-SQLite {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([bool])]
    Param(
    )
@@ -147,17 +147,10 @@ function New-SQLiteConnection {
       [Parameter(ParameterSetName = 'ReadOnly', Mandatory = $true, ValueFromPipeline = $false)]
       [Switch] $ReadOnly,
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
-      [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
 
    Begin {
-
-      if ($CallStackFrame -eq $NULL) {
-         [Management.Automation.CallStackFrame] $CallStackFrame = (gcs)[1]
-      }
 
       if ($CallStackCount -eq -1) {
          $CallStackCount = 2
@@ -170,7 +163,7 @@ function New-SQLiteConnection {
 
    # Initialize script variable - ConnectionStringBuilder
 
-      if ($Script:slcsb1 -eq $NULL) {
+      if ($null -eq $Script:slcsb1) {
          [System.Data.SQLite.SQLiteConnectionStringBuilder] $Script:slcsb1 = New-Object -TypeName 'System.Data.SQLite.SQLiteConnectionStringBuilder'
       }
 
@@ -216,10 +209,10 @@ function New-SQLiteConnection {
 
       foreach ($aDataSource in $DataSource) {
 
-         if ($Script:slcsb1 -eq $null) {
+         if ($null -eq $Script:slcsb1) {
             Write-Output -InputObject ([Data.Common.DbConnection] $null)
-         } # if ($Script:slcsb1 -eq $null)
-         else { # $Script:slcsb1 -ne $null
+         } # if ($null -eq $Script:slcsb1)
+         else { # $null -ne $Script:slcsb1
 
             $Script:slcsb1['DataSource'] = $aDataSource
 
@@ -286,7 +279,7 @@ function New-SQLiteConnection {
 
             Write-Output -InputObject $conn
 
-         } # else ($Script:slcsb1 -ne $null)
+         } # else ($null -ne $Script:slcsb1)
 
       } # foreach ($aDataSource in $DataSource)
 

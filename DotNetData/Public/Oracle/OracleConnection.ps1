@@ -5,7 +5,7 @@
 [Oracle.DataAccess.Client.OracleConnectionStringBuilder] $Script:ocsb = $NULL
 
 function New-OracleConnection {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.Common.DbConnection[]])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
@@ -32,7 +32,7 @@ function New-OracleConnection {
 
    # Initialize script variable - ConnectionStringBuilder
 
-      if ($Script:ocsb -eq $NULL) {
+      if ($null -eq $Script:ocsb) {
          [Oracle.DataAccess.Client.OracleConnectionStringBuilder] $Script:ocsb = New-Object -TypeName 'Oracle.DataAccess.Client.OracleConnectionStringBuilder'
       }
 
@@ -45,10 +45,10 @@ function New-OracleConnection {
 
       foreach ($aServer in $Server) {
 
-         if ($Script:ocsb -eq $null) {
+         if ($null -eq $Script:ocsb) {
             Write-Output -InputObject ([Data.Common.DbConnection] $null)
-         } # if ($Script:ocsb -eq $null)
-         else { # $Script:ocsb -ne $null
+         } # if ($null -eq $Script:ocsb)
+         else { # $null -ne $Script:ocsb
 
             Initialize-OracleConnectionStringBuilder -ConnectionStringBuilder $Script:ocsb
 
@@ -82,7 +82,7 @@ function New-OracleConnection {
 
             Write-Output -InputObject $conn
 
-         } # else ($Script:ocsb -ne $null)
+         } # else ($null -ne $Script:ocsb)
 
       } # foreach ($aServer in $Server)
 

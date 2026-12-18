@@ -17,7 +17,7 @@ Implementation:
          The braces { ... } are part of the language syntax rather than a separate ScriptBlock parameter passed to a cmdlet.
          In that case, Get-PSCallStack / gcs points directly to the outer function or script without an extra <ScriptBlock> frame in between.
 
-   Write-Error -ErrorRecord ...
+Write-Error -ErrorRecord ...
 
    # [Management.Automation.ErrorRecord]::new([Exception] exception, [string] errorId, [Management.Automation.ErrorCategory] [Management.Automation.ErrorCategory]::ErrorCategory, [object] targetObject)
       [Management.Automation.ErrorRecord] $er = [Management.Automation.ErrorRecord]::new(
@@ -26,7 +26,7 @@ Implementation:
          [Management.Automation.ErrorCategory]::ERROR-CATEGORY,
          'TARGET-OBJECT'
       )
-   # Write-Error -ErrorRecord <ErrorRecord> -RecommendedAction <string> -CategoryActivity <string> -CategoryReason <string> -CategoryTargetName <string> -CategoryTargetType <string>
+   ## Write-Error -ErrorRecord <ErrorRecord> -RecommendedAction <string> -CategoryActivity <string> -CategoryReason <string> -CategoryTargetName <string> -CategoryTargetType <string>
       Write-Error -ErrorRecord $er -RecommendedAction 'RECOMMENDED-ACTION' -CategoryActivity 'CATEGORY-ACTIVITY' -CategoryReason 'CATEGORY-REASON' -CategoryTargetName 'TARGET-NAME' -CategoryTargetType 'TARGET-TYPE'
 
 FUNCTION-NAME : EXCEPTION-MESSAGE
@@ -37,23 +37,18 @@ At d:\path\SCRIPT-NAME.ps1:SCRIPT-LINE-NUMBER char:SCRIPT-CHARACTER-NUMBER
     + FullyQualifiedErrorId : ERROR-ID,FUNCTION-NAME
 Not displayed: RECOMMENDED-ACTION, CATEGORY-ACTIVITY
 
-#>
-
-
-<# ErrorRecord
-
    Write-Warning -Message "Type:                  $($ErrorRecord.GetType().FullName)"
    Write-Warning -Message "ToString():            $($ErrorRecord.ToString())"
-   if ($ErrorRecord.ErrorDetails -ne $null) {
+   if ($null -ne $ErrorRecord.ErrorDetails) {
       Write-Warning -Message "ErrorDetails:          $($ErrorRecord.ErrorDetails)"
    }
    Write-Warning -Message "Exception:             $($ErrorRecord.Exception)"
    Write-Warning -Message "FullyQualifiedErrorId: $($ErrorRecord.FullyQualifiedErrorId)"
-   if ($ErrorRecord.PipelineIterationInfo -ne $null) {
+   if ($null -ne $ErrorRecord.PipelineIterationInfo) {
       Write-Warning -Message "PipelineIterationInfo: $($ErrorRecord.PipelineIterationInfo)"
    }
    Write-Warning -Message "ScriptStackTrace:      $($ErrorRecord.ScriptStackTrace)"
-   if ($ErrorRecord.TargetObject -ne $null) {
+   if ($null -ne $ErrorRecord.TargetObject) {
       Write-Warning -Message "TargetObject:          $($ErrorRecord.TargetObject)"
    }
 
@@ -93,7 +88,7 @@ Define objects with pairs of parameters
 ) | Get-PackageDll
 #>
 function Get-PackageDll {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([string[]])]
    Param (
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipelineByPropertyName = $true)]
@@ -101,17 +96,10 @@ function Get-PackageDll {
       [Parameter(Position = 1, Mandatory = $true, ValueFromPipelineByPropertyName = $true)]
       [string[]] $DllName,
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
-      [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
 
    Begin {
-
-      if ($CallStackFrame -eq $NULL) {
-         $CallStackFrame = (gcs)[1]
-      }
 
       if ($CallStackCount -eq -1) {
          $CallStackCount = 2
@@ -171,7 +159,7 @@ function Get-PackageDll {
 
 
 function Set-DotNetDataConfiguration {
-   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $true)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.DataRowCollection])]
    Param(
       [Parameter(ParameterSetName = 'System', Position = 0, Mandatory = $true, ValueFromPipeline = $false)]
@@ -184,9 +172,6 @@ function Set-DotNetDataConfiguration {
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [ValidateSet( 'Desktop', 'Core' )]
       [string] $Edition,
-      [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
@@ -243,10 +228,6 @@ function Set-DotNetDataConfiguration {
    } # DynamicParam
 
    Begin {
-
-      if ($CallStackFrame -eq $NULL) {
-         $CallStackFrame = (gcs)[1]
-      }
 
       if ($CallStackCount -eq -1) {
          $CallStackCount = 2
@@ -342,7 +323,7 @@ function Set-DotNetDataConfiguration {
 #>
 
 function Set-DatabaseCredentials {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    Param (
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $false)]
       [string] $Username,
@@ -365,12 +346,13 @@ function Set-DatabaseCredentials {
       [string] $credFilePath = Join-Path -Path $credDirPath -ChildPath "${Username}.creds"
       [string] $jsonFilePath = Join-Path -Path $credDirPath -ChildPath "${Username}.json"
 
+      [Collections.Generic.Dictionary[string, object]] $credDict = [Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::OrdinalIgnoreCase)
       if (Test-Path -LiteralPath $credFilePath -PathType 'Leaf') {
-         [Collections.Hashtable] $credMap = Import-Clixml -LiteralPath $credFilePath
+         [Collections.Hashtable] $credMapFromXML = Import-Clixml -LiteralPath $credFilePath
+         foreach ($key in $credMapFromXML.Keys) {
+            $credDict[$key] = $credMapFromXML[$key]
+         }
       } # if ($exists)
-      else { # -not $exists
-         [Collections.Hashtable] $credMap = [Collections.Hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
-      } # else (-not $exists)
 
    } # Begin
 
@@ -382,7 +364,7 @@ function Set-DatabaseCredentials {
          [string] $aServer = $_
          [Security.SecureString] $securePasswordString = Read-Host "Enter password for user '${Username}' on server '${aServer}' (no password deletes credentials for server):" -AsSecureString
          [Management.Automation.PSCredential] $cred = New-Object -TypeName 'Management.Automation.PSCredential' ($Username, $securePasswordString)
-         $credMap[$aServer] = New-Object -TypeName 'PSObject' -Property @{
+         $credDict[$aServer.ToLower()] = New-Object -TypeName 'PSObject' -Property @{
             Credential = $cred
             Username   = $Username
             Password   = ConvertFrom-SecureString -SecureString $securePasswordString
@@ -401,8 +383,8 @@ function Set-DatabaseCredentials {
 
    # Write the credentials files
 
-      Export-Clixml -LiteralPath $credFilePath -InputObject $credMap -Encoding 'UTF8'
-      ConvertTo-Json -InputObject $credMap | Out-File -FilePath $jsonFilePath -Encoding 'UTF8'
+      Export-Clixml -LiteralPath $credFilePath -InputObject $credDict -Encoding 'UTF8'
+      ConvertTo-Json -InputObject $credDict | Out-File -FilePath $jsonFilePath -Encoding 'UTF8'
 
    } # End
 
@@ -418,7 +400,7 @@ function Set-DatabaseCredentials {
 #>
 
 function Convert-TimeSpanToString {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([string[]])]
    Param (
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
@@ -430,12 +412,9 @@ function Convert-TimeSpanToString {
 
    Process {
 
-      $TimeSpan | % {
+      foreach ($ts in $TimeSpan) {
 
          [Management.Automation.CallStackFrame] $csfTry = (gcs)[0]; try {
-            # else errors in this script block are reported at the ForEach-Object level
-
-            [TimeSpan] $ts = $_
 
             [int] $roundedMinutes = [Math]::Round($ts.TotalMinutes, 0, [System.MidpointRounding]::AwayFromZero)
             if ($roundedMinutes -ge 1440) {
@@ -513,8 +492,13 @@ function Convert-TimeSpanToString {
 
          } # try
          catch {
-            [Management.Automation.ErrorRecord] $er1 = $_
-            Write-Error -ErrorRecord $er1 -CategoryActivity $er1.CategoryInfo.Activity -CategoryTargetName $er1.CategoryInfo.TargetName -CategoryTargetType $er1.CategoryInfo.TargetType
+            [Management.Automation.ErrorRecord] $er = $_
+            [string[]] $msgs = @(
+               Get-MessagesForError -ErrorRecord $er -Activity '[Math]::Round or [Math]::Floor'
+               Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
+            )
+            Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
+            Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
          } # catch
 
       }
@@ -528,7 +512,7 @@ function Convert-TimeSpanToString {
 
 
 function ConvertTo-SqlQuotedName {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([string])]
    Param(
       [Parameter(Position = 0, Mandatory = $false, ValueFromPipeline = $true)]
@@ -676,7 +660,7 @@ function Get-DataSourceNameOrAddress {
                $dataSource = $csb[$key]
             }
          }
-         if ($dataSource -eq $null) {
+         if ($null -eq $dataSource) {
             [string[]] $msgs = @(
                "$($MyInvocation.MyCommand.Name): Did not find 'datasource' in SQLite Connection String $($conn.ConnectionString)"
                Get-CallStackFunctionAndLocation -CallStackFrame $csf0 -CallStackCount $CallStackCount
@@ -733,7 +717,7 @@ function Get-DataSourceNameOrAddress {
 [int] $Script:nDataSets = 0
 
 function New-DataSet {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.DataSet])]
    Param(
       [Parameter(Position = 0, Mandatory = $false, ValueFromPipeline = $true)]
@@ -748,7 +732,7 @@ function New-DataSet {
       $DataSetName | % {
          $dsname = $_
 
-         if ($dsname -eq $null) {
+         if ($null -eq $dsname) {
             $Script:nDataSets += 1
             $dsname = "DataSet #${nDataSets}."
          }
@@ -816,7 +800,7 @@ function New-DataSet {
 #>
 
 function New-DataAdapter {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.Common.DbDataAdapter[]])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
@@ -825,9 +809,6 @@ function New-DataAdapter {
       [string] $Query = [NullString]::Value,
       [Parameter(Position = 2, Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CommandTimeout = $Script:DefaultCommandTimeout,
-      [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    ) # Param
@@ -855,13 +836,13 @@ function New-DataAdapter {
          'Npgsql.NpgsqlConnection' {
             [Type] $paramType = [Collections.Generic.Dictionary[[string], [Data.DbType]]]
          }
-      # SQLite
-         'System.Data.SQLite.SQLiteConnection' {
-            [Type] $paramType = [Collections.Generic.Dictionary[[string], [Data.DbType]]]
-         }
       # SQL Server
          'System.Data.SqlClient.SqlConnection' {
             [Type] $paramType = [Collections.Generic.Dictionary[[string], [ValueTuple[[Data.SqlDbType], [int]]]]]
+         }
+      # SQLite
+         'System.Data.SQLite.SQLiteConnection' {
+            [Type] $paramType = [Collections.Generic.Dictionary[[string], [Data.DbType]]]
          }
          default {
          # Error Message with location in this module
@@ -875,7 +856,7 @@ function New-DataAdapter {
          }
       }
 
-      if ($paramType -ne $null) {
+      if ($null -ne $paramType) {
 
          $attribCollection.Clear()
          [Management.Automation.ParameterAttribute] $attrib = New-Object -TypeName 'Management.Automation.ParameterAttribute'
@@ -896,10 +877,6 @@ function New-DataAdapter {
 
    Begin {
 
-      if ($CallStackFrame -eq $NULL) {
-         $CallStackFrame = (gcs)[1]
-      }
-
       if ($CallStackCount -eq -1) {
          $CallStackCount = 2
       }
@@ -916,13 +893,12 @@ function New-DataAdapter {
 
       $ParameterTypeDictionary = $PSBoundParameters['ParameterTypeDictionary']
 
-      $Connection | % {
-         if ($_ -eq $NULL) {
+      foreach ($conn in $Connection) {
+         if ($null -eq $conn) {
             $nNull += 1
             $nConn += 1
-         }
-         else { # $_ -ne $NULL
-            [Data.Common.DbConnection] $conn = $_
+         } # if ($null -eq $conn)
+         else { # $null -ne $conn
             $nConn += 1
 
             [Management.Automation.CallStackFrame] $csf0 = (gcs)[0]; switch -Exact ($conn.GetType()) {
@@ -958,13 +934,11 @@ function New-DataAdapter {
                }
             }
 
-if ($cmdClass -eq $null) {
-   Write-Warning -Message "$($MyInvocation.MyCommand.Name): cmdClass is null for $($conn.GetType())"
-}
             $cmd = New-Object -TypeName $cmdClass
             $cmd.Connection = $conn
-            $cmd.CommandTimeout = $CommandTimeout
+            $cmd.CommandType = [Data.CommandType]::Text
             $cmd.CommandText = $Query
+            $cmd.CommandTimeout = $CommandTimeout
 <# Exception setting "UpdateBatchSize": "Specified method is not supported."
             if ($cmd.PSObject.Properties.Name -contains 'UpdateBatchSize') {
                $cmd.UpdateBatchSize = 0 # unlimited
@@ -972,7 +946,7 @@ if ($cmdClass -eq $null) {
             }
 #>
 
-            if ($ParameterTypeDictionary -ne $NULL) {
+            if ($null -ne $ParameterTypeDictionary) {
                $ParameterTypeDictionary.Keys | % {
                   $key = $_
                   [void] $cmd.Parameters.Add($key, $ParameterTypeDictionary[$key])
@@ -994,20 +968,20 @@ if ($cmdClass -eq $null) {
                   # but fails on .NET Framework v4.8.03761
             } # try
             catch {
-            # Warning for suppressed Error
-               [Management.Automation.ErrorRecord] $er1 = $_
+               [Management.Automation.ErrorRecord] $er = $_
                [string[]] $msgs = @(
+                  Get-MessagesForError -ErrorRecord $er -Activity "[$($da.GetType().FullName)]."
                   "Assigning to DbDataAdapter.UpdateBatchSize failed on PowerShell Version $( ( Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' ).Version )"
                   Get-CallStackFunctionAndLocation -CallStackFrame $csf0 -CallStackCount $CallStackCount
                )
                Write-Warning -Message (@( $msgs; $Global:Error[0..($Global:Error.Count - $errorStartIndex - 1)] ) -join "$([Environment]::NewLine)         ")
-               Write-Error -ErrorRecord $er1 -CategoryActivity $er1.CategoryInfo.Activity -CategoryTargetName $er1.CategoryInfo.TargetName -CategoryTargetType $er1.CategoryInfo.TargetType
+               Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
             } # catch
 #>
 
             Write-Output -InputObject $da
 
-         } # else ($_ -ne $NULL)
+         } # else ($null -ne $conn)
 
       } # % $Connection
 
@@ -1070,7 +1044,7 @@ When the command is executed, the associated Connection object is closed when th
 #>
 
 function Get-Rows {
-   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false, ConfirmImpact = 'Medium')]
    [OutputType([Data.DataRow[]])]
    Param(
       [Parameter(ParameterSetName = 'OneDatabase', Position = 0, Mandatory = $true, ValueFromPipeline = $false)]
@@ -1093,19 +1067,14 @@ function Get-Rows {
       [Parameter(ParameterSetName = 'OneDatabase', Position = 4, Mandatory = $false, ValueFromPipeline = $false)]
       [Parameter(ParameterSetName = 'ForEachDatabase', Position = 3, Mandatory = $false, ValueFromPipeline = $false)]
       [Parameter(ParameterSetName = 'OptionalDataAdapter', Position = 3, Mandatory = $false, ValueFromPipeline = $false)]
+      [Parameter(Mandatory = $true, ValueFromPipeline = $false)]
+      [Management.Automation.CallStackFrame] $SQLStatementLocation,
       [int] $TableIndex = 0,
-      [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
 
    Begin {
-
-      if ($CallStackFrame -eq $NULL) {
-         $CallStackFrame = (gcs)[1]
-      }
 
       if ($CallStackCount -eq -1) {
          $CallStackCount = 2
@@ -1162,7 +1131,7 @@ function Get-Rows {
             }
 
             [Management.Automation.CallStackFrame] $csf0 = (gcs)[0]; [Data.Common.DbCommand] $cmd = $da.SelectCommand
-            if ($cmd -eq $NULL) {
+            if ($null -eq $cmd) {
             # Error Message with location of calling statement
                [string[]] $msgs = @(
                   "$($MyInvocation.MyCommand.Name): SelectCommand has not been set in DataAdapter"
@@ -1192,44 +1161,63 @@ function Get-Rows {
                [string] $origDatabaseName = [NullString]::Value
                [string[]] $dbNames = , [NullString]::Value
 
-               if ($ForEachDatabase -or $PSBoundParameters.ContainsKey('DatabaseName') -and $DatabaseName -ne $null) {
+               if ($ForEachDatabase -or $PSBoundParameters.ContainsKey('DatabaseName') -and $null -ne $DatabaseName) {
                   $origDatabaseName = $da.SelectCommand.Connection.Database
                   if ($ForEachDatabase) {
                      [Collections.Generic.List[PSObject]] $dbs = Get-Databases -Connection $da.SelectCommand.Connection
-                     $unavailable_dbs = ($dbs | Where-Object { , 1 -contains $_.State })
+                     $unavailable_dbs = ($dbs | Where-Object { 1, 6 -contains $_.State })
+                        # 1 - RESTORING, 6 - OFFLINE (below also)
                      $unavailable_dbs | % {
-                        Write-Warning -Message "Database '$($_.DatabaseName)' skipped due to State '$($_.State_Desc)'"
+                        Write-Warning -Message "Data Source '$($cmd.Connection.DataSource)' Database '$($_.DatabaseName)' skipped due to State '$($_.State_Desc)'"
                      }
-                     $dbNames = ($dbs | Where-Object { , 1 -notcontains $_.State }).DatabaseName
+                     $dbNames = ($dbs | Where-Object { 1, 6 -notcontains $_.State }).DatabaseName
                   }
                   else {
                      $dbNames = , $DatabaseName
                   }
                }
 
-               $dbNames | % {
-                  $dbName = $_ # [string] or $null
+               foreach ($dbName in $dbNames) { # [string] or $null
 
-                  if ($dbName -ne $null) {
+                  $nTables += 1
+                  if ($null -eq $dbName) {
+                     [string] $sourceTableName = "Source #${nTables}"
+                  }
+                  else {
+                     [string] $sourceTableName = "Source #${nTables} for database '${dbName}'"
                      $da.SelectCommand.Connection.ChangeDatabase($dbName)
                   }
 
                   [Management.Automation.CallStackFrame] $csfTry = (gcs)[0]; try {
-                     $nTables += 1
-                     [int] $nRows = $da.Fill($ds, "Source #${nTables}.")
+$da.SelectCommand.Parameters | % {
+   $param = $_
+   Write-Warning -Message $param.GetType().FullName
+   Write-Warning -Message "Parameter Name:  $($param.Name)"
+   Write-Warning -Message "SQL Type:        $($param.SqlDbType)"
+   Write-Warning -Message "Parameter Name:  $($param.ParameterType)"
+   Write-Warning -Message "Value .NET Type: $($param.Value.GetType().FullName)"
+   Write-Warning -Message "IsSet:           $($param.IsSet)"
+   Write-Warning -Message "Value Content:   $($param.Value)"
+   Write-Warning -Message "Attributes:      $($param.Attributes)"
+}
+                     [int] $nRows = $da.Fill($ds, $sourceTableName)
                         # nRows - number of rows in first DataTable
                   } # try
                   catch {
                   # ErrorRecord
-                     [Management.Automation.ErrorRecord] $er1 = $_
+                     [Management.Automation.ErrorRecord] $er = $_
                      [string] $dataSource = Get-DataSourceNameOrAddress -InputObject $da
                      [string[]] $msgs = @(
-                        "$($MyInvocation.MyCommand.Name): [$($da.GetType().FullName)].Fill() threw an error", "DataSource: ${dataSource}"
+                        Get-MessagesForError -ErrorRecord $er -Activity "[$($da.GetType().FullName)].Fill()"
+                        "DataSource: ${dataSource}"
+                        "Database: $($da.SelectCommand.Connection.Database)"
+                        "CommandTimeout: $($da.SelectCommand.CommandTimeout)"
+                        "SQL Statement Location: $(Format-CallStackFrame -CallStackFrame $SQLStatementLocation)"
                         Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
                      )
                      [string] $activity = 'DataAdapter.Fill'
                      Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
-                     Write-Error -ErrorRecord $er1 -CategoryActivity $er1.CategoryInfo.Activity -CategoryTargetName $er1.CategoryInfo.TargetName -CategoryTargetType $er1.CategoryInfo.TargetType
+                     Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
                      [Boolean] $ok = $false
                   } # catch
 
@@ -1237,7 +1225,7 @@ function Get-Rows {
 
             # Restore back to the original database
 
-               if ($origDatabaseName -ne $null) {
+               if ($null -ne $origDatabaseName) {
                   $da.SelectCommand.Connection.ChangeDatabase($origDatabaseName)
                }
 
@@ -1291,7 +1279,7 @@ function Get-Rows {
      # PowerShell unwraps only the outer array with zero (to null) or one element (to a single value).
      # This returns the [0] element as a single value, preserving the Data.DataRow[], even if it's empty.
 
-      if ($dataRows -eq $null) {
+      if ($null -eq $dataRows) {
          return , [Data.DataRow[]]::new(0)
       }
       else {
@@ -1311,38 +1299,52 @@ function Get-OneRow {
 
 
 function Get-Scalar {
-   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false, ConfirmImpact = 'Medium')]
    [OutputType([object[]])]
    Param(
-      [Parameter(ParameterSetName = 'OneDatabase', Position = 0, Mandatory = $true, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'OneDatabase_SQLText', Position = 0, Mandatory = $true, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'OneDatabase_StoredProcedure', Position = 0, Mandatory = $true, ValueFromPipeline = $false)]
       [string] $DatabaseName = [NullString]::Value,
-      [Parameter(ParameterSetName = 'ForEachDatabase', Mandatory = $true, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'ForEachDatabase_SQLText', Mandatory = $true, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'ForEachDatabase_StoredProcedure', Mandatory = $true, ValueFromPipeline = $false)]
       [Switch] $ForEachDatabase,
-      [Parameter(ParameterSetName = 'OneDatabase', Position = 1, Mandatory = $true, ValueFromPipeline = $true)]
-      [Parameter(ParameterSetName = 'ForEachDatabase', Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
-      [Parameter(ParameterSetName = 'CurrentDatabase', Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
+      [Parameter(ParameterSetName = 'OneDatabase_SQLText', Position = 1, Mandatory = $true, ValueFromPipeline = $true)]
+      [Parameter(ParameterSetName = 'OneDatabase_StoredProcedure', Position = 1, Mandatory = $true, ValueFromPipeline = $true)]
+      [Parameter(ParameterSetName = 'ForEachDatabase_SQLText', Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
+      [Parameter(ParameterSetName = 'ForEachDatabase_StoredProcedure', Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
+      [Parameter(ParameterSetName = 'CurrentDatabase_SQLText', Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
+      [Parameter(ParameterSetName = 'CurrentDatabase_StoredProcedure', Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
       [Data.Common.DbConnection[]] $Connection,
-      [Parameter(ParameterSetName = 'OneDatabase', Position = 2, Mandatory = $true, ValueFromPipeline = $false)]
-      [Parameter(ParameterSetName = 'ForEachDatabase', Position = 1, Mandatory = $true, ValueFromPipeline = $false)]
-      [Parameter(ParameterSetName = 'CurrentDatabase', Position = 1, Mandatory = $true, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'OneDatabase_SQLText', Mandatory = $false, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'ForEachDatabase_SQLText', Mandatory = $false, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'CurrentDatabaseDatabase_SQLText', Mandatory = $false, ValueFromPipeline = $false)]
+      [Switch] $SQLText,
+      [Parameter(ParameterSetName = 'OneDatabase_StoredProcedure', Mandatory = $true, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'ForEachDatabase_StoredProcedure', Mandatory = $true, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'CurrentDatabase_StoredProcedure', Mandatory = $true, ValueFromPipeline = $false)]
+      [Switch] $StoredProcedure,
+      [Parameter(ParameterSetName = 'OneDatabase_SQLText', Position = 2, Mandatory = $true, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'OneDatabase_StoredProcedure', Position = 2, Mandatory = $true, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'ForEachDatabase_SQLText', Position = 1, Mandatory = $true, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'ForEachDatabase_StoredProcedure', Position = 1, Mandatory = $true, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'CurrentDatabase_SQLText', Position = 1, Mandatory = $true, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'CurrentDatabase_StoredProcedure', Position = 1, Mandatory = $true, ValueFromPipeline = $false)]
       [Parameter(Position = 1, Mandatory = $true, ValueFromPipeline = $false)]
-      [string] $Query = [NullString]::Value,
-      [Parameter(ParameterSetName = 'OneDatabase', Position = 3, Mandatory = $false, ValueFromPipeline = $false)]
-      [Parameter(ParameterSetName = 'ForEachDatabase', Position = 2, Mandatory = $false, ValueFromPipeline = $false)]
-      [Parameter(ParameterSetName = 'CurrentDatabase', Position = 2, Mandatory = $false, ValueFromPipeline = $false)]
+      [string] $CommandText = [NullString]::Value,
+      [Parameter(ParameterSetName = 'OneDatabase_SQLText', Position = 3, Mandatory = $false, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'OneDatabase_StoredProcedure', Position = 3, Mandatory = $false, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'ForEachDatabase_SQLText', Position = 2, Mandatory = $false, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'ForEachDatabase_StoredProcedure', Position = 2, Mandatory = $false, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'CurrentDatabase_SQLText', Position = 2, Mandatory = $false, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'CurrentDatabase_StoredProcedure', Position = 2, Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CommandTimeout = $Script:DefaultCommandTimeout,
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
+      [Management.Automation.CallStackFrame] $SQLStatementLocation = $NULL,
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
 
    Begin {
-
-      if ($CallStackFrame -eq $NULL) {
-         $CallStackFrame = (gcs)[1]
-      }
 
       if ($CallStackCount -eq -1) {
          $CallStackCount = 2
@@ -1355,11 +1357,53 @@ function Get-Scalar {
 
    Process {
 
-      $Connection | % {
-         [Data.Common.DbConnection] $conn = $_
-
+      foreach ($conn in $Connection) {
          [Data.Common.DbCommand] $cmd = $conn.CreateCommand()
-         $cmd.CommandText = $Query
+
+         switch -Exact ($PSCmdlet.ParameterSetName) {
+
+            'OneDatabase_SQLText' {
+               [Data.CommandType] $commandType = [Data.CommandType]::Text
+            }
+
+            'OneDatabase_StoredProcedure' {
+               [Data.CommandType] $commandType = [Data.CommandType]::StoredProcedure
+            }
+
+            'ForEachDatabase_SQLText' {
+               [Data.CommandType] $commandType = [Data.CommandType]::Text
+            }
+
+            'ForEachDatabase_StoredProcedure' {
+               [Data.CommandType] $commandType = [Data.CommandType]::StoredProcedure
+            }
+
+            'CurrentDatabase_SQLText' {
+               [Data.CommandType] $commandType = [Data.CommandType]::Text
+            }
+
+            'CurrentDatabase_StoredProcedure' {
+               [Data.CommandType] $commandType = [Data.CommandType]::StoredProcedure
+            }
+
+            default {
+            # Error Message with location in this module
+               [String[]] $msgs = @(
+                  "Unrecognized ParameterSetName '$($PSCmdlet.ParameterSetName)'"
+                  Get-CallStackFunctionAndLocation -CallStackCount $CallStackCount
+               )
+               [String] $activity = "switch ('$($PSCmdlet.ParameterSetName)')"
+               Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -Category ([Management.Automation.ErrorCategory]::NotImplemented) -CategoryReason 'Coding error in module!' -CategoryActivity $activity -CategoryTargetName $MyInvocation.MyCommand.Name -CategoryTargetType 'Module'
+            }
+
+         }
+
+# TO DO: OneDatabase, ForEachDatabase
+
+         $cmd.CommandType = $commandType
+         $cmd.CommandText = $CommandText
+         $cmd.CommandTimeout = $CommandTimeout
+
          Write-Output -InputObject $cmd.ExecuteScalar()
 
       } # % $Connection
@@ -1373,8 +1417,8 @@ function Get-Scalar {
 
 
 function Compare-DataFromTwoDataAdapters {
-   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
-   [OutputType([Data.DataRow[]])]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false, ConfirmImpact = 'Medium')]
+   [OutputType([System.Void])]
    Param(
       [Parameter(ParameterSetName = 'OneDatabase', Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
       [string] $DatabaseName = [NullString]::Value,
@@ -1401,24 +1445,30 @@ function Compare-DataFromTwoDataAdapters {
       [Parameter(ParameterSetName = 'ForEachDatabase', Position = 4, Mandatory = $false, ValueFromPipeline = $false)]
       [Parameter(ParameterSetName = 'DataAdapters', Position = 4, Mandatory = $false, ValueFromPipeline = $false)]
       [scriptblock] $WhenNotMatched,
-      [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
+      [Parameter(Mandatory = $true, ValueFromPipeline = $false)]
+      [Management.Automation.CallStackFrame] $SQLStatementLocation,
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
 
    Begin {
 
-      if ($CallStackFrame -eq $NULL) {
-         $CallStackFrame = (gcs)[1]
-      }
-
       if ($CallStackCount -eq -1) {
          $CallStackCount = 2
       }
       else {
          $CallStackCount += 1
+      }
+
+      for ($j = 0; $j -lt $CompareColumns.Count; $j += 1) {
+         [Management.Automation.CallStackFrame] $csf0 = (gcs)[0]; if ($MatchColumns -contains $CompareColumns[$j]) {
+         # Warning with location of calling statement
+            [string[]] $msgs = @(
+               "CompareColumns should not include '$($CompareColumns[${j}])' which is a MatchColumn"
+               Get-CallStackFunctionAndLocation -CallStackFrame $csf0 -CallStackCount $CallStackCount
+            )
+            Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
+         }
       }
 
       [Collections.Generic.List[Data.Common.DbDataAdapter]] $dataAdapterList = New-Object -TypeName 'Collections.Generic.List[Data.Common.DbDataAdapter]'
@@ -1428,8 +1478,7 @@ function Compare-DataFromTwoDataAdapters {
 
    Process {
       [int] $dai = -1
-      $DataAdapters | % {
-         [Data.Common.DbDataAdapter] $da = $_
+      foreach ($da in $DataAdapters) {
          $dai += 1
 
          $dataAdapterList.Add($da)
@@ -1447,11 +1496,13 @@ function Compare-DataFromTwoDataAdapters {
 
          $params.DataAdapter = $da
          $params.DataSet = $ds
+         $params.SQLStatementLocation = $SQLStatementLocation
+         $params.CallStackCount = $CallStackCount
 
-         [Data.DataRow[]] $rows = Get-Rows @params -CallStackFrame $CallStackFrame
+         [Data.DataRow[]] $rows = Get-Rows @params
          $dataRowLists[$dai].AddRange($rows)
          for ($i = 1; $i -lt $ds.Tables.Count; $i += 1) {
-            [Data.DataRow[]] $rows = Get-Rows -DataSet $ds -DataSetIndex 0 -TableIndex $i -CallStackFrame $CallStackFrame
+            [Data.DataRow[]] $rows = Get-Rows -DataSet $ds -DataSetIndex 0 -TableIndex $i -SQLStatementLocation $SQLStatementLocation -CallStackCount $CallStackCount
             $dataRowLists[$dai].AddRange($rows)
          }
 
@@ -1514,14 +1565,16 @@ function Compare-DataFromTwoDataAdapters {
                         $c = [StringComparer]::Ordinal.Compare($prev1[$MatchColumns[$j1]], $row1[$MatchColumns[$j1]])
                      } # try
                      catch {
-                        [Management.Automation.ErrorRecord] $er1 = $_
+                        [Management.Automation.ErrorRecord] $er = $_
                      # Error Message with location of calling statement
                         [string[]] $msgs = @(
-                           "$($MyInvocation.MyCommand.Name): `"[StringComparer]::Ordinal.Compare`" for match column '$($MatchColumns[$j1])' threw an error", "rows1[$($j11-1)]['$($MatchColumns[$j1])'] type is $($prev1[$MatchColumns[$j1]].GetType().FullName)", "rows1[$($j11)]['$($MatchColumns[$j1])'] type is $($row1[$MatchColumns[$j1]].GetType().FullName)"
+                           Get-MessagesForError -ErrorRecord $er -Activity "[StringComparer]::Ordinal.Compare for match column '$($MatchColumns[$j1])'"
+                           "Input #1 Row #${i1} ['$($MatchColumns[$j1])'] type is $($prev1[$MatchColumns[$j1]].GetType().FullName)"
+                           "Input #1 Ro2 #$($i1+1) ['$($MatchColumns[$j1])'] type is $($row1[$MatchColumns[$j1]].GetType().FullName)"
                            Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
                         )
                         Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
-                        Write-Error -ErrorRecord $er1 -CategoryActivity $er1.CategoryInfo.Activity -CategoryTargetName $er1.CategoryInfo.TargetName -CategoryTargetType $er1.CategoryInfo.TargetType
+                        Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
                      } # catch
                   } # else (both MatchColumns -isnot [DBNull])
                }
@@ -1573,14 +1626,16 @@ function Compare-DataFromTwoDataAdapters {
                         $c = [StringComparer]::Ordinal.Compare($prev2[$MatchColumns[$j1]], $row2[$MatchColumns[$j1]])
                      } # try
                      catch {
-                        [Management.Automation.ErrorRecord] $er1 = $_
+                        [Management.Automation.ErrorRecord] $er = $_
                      # Error Message with location of calling statement
                         [string[]] $msgs = @(
-                           "$($MyInvocation.MyCommand.Name): `"[StringComparer]::Ordinal.Compare`" for match column '$($MatchColumns[$j1])' threw an error", "rows2[$($i2-1)]['$($MatchColumns[$j1])'] type is $($prev2[$MatchColumns[$j1]].GetType().FullName)", "rows2[$($i2)]['$($MatchColumns[$j1])'] type is $($row2[$MatchColumns[$j1]].GetType().FullName)"
+                           Get-MessagesForError -ErrorRecord $er -Activity "[StringComparer]::Ordinal.Compare`" for match column '$($MatchColumns[$j1])'"
+                           "Input #2 Row #${i2} ['$($MatchColumns[$j1])'] type is $($prev2[$MatchColumns[$j1]].GetType().FullName)"
+                           "Input #2 Row #$($i2+1) ['$($MatchColumns[$j1])'] type is $($row2[$MatchColumns[$j1]].GetType().FullName)"
                            Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
                         )
                         Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
-                        Write-Error -ErrorRecord $er1 -CategoryActivity $er1.CategoryInfo.Activity -CategoryTargetName $er1.CategoryInfo.TargetName -CategoryTargetType $er1.CategoryInfo.TargetType
+                        Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
                      } # catch
                   } # else (both MatchColumns -isnot [DBNull])
                }
@@ -1620,10 +1675,10 @@ function Compare-DataFromTwoDataAdapters {
 
             for ($j1 = 0; $j1 -lt $MatchColumns.Count -and $c -eq 0; $j1 += 1) {
                [Management.Automation.CallStackFrame] $csf0 = (gcs)[0]; if ($row1.Table.Columns.ColumnName -contains $MatchColumns[$j1]) {
-                  if ($row1 -eq $null) {
+                  if ($null -eq $row1) {
                      Write-Warning -Message "$($MyInvocation.MyCommand.Name): row1 is null for `$i1 = ${i1}"
                   }
-                  if ($row2 -eq $null) {
+                  if ($null -eq $row2) {
                      Write-Warning -Message "$($MyInvocation.MyCommand.Name): row2 is null for `$i2 = ${i2}"
                   }
                   if ($row1[$MatchColumns[$j1]] -is [DBNull]) {
@@ -1631,7 +1686,19 @@ function Compare-DataFromTwoDataAdapters {
                         $c = 0
                      }
                      else {
-                        $c = -1
+# TO DO: NULL matches anything
+if (, 'hash' -contains $MatchColumns[$j1]) {
+   Write-Warning -Message $row1[$MatchColumns[$j1]]
+   Write-Warning -Message ($row1[$MatchColumns[$j1]] -is [DBNull])
+   Write-Warning -Message $row2[$MatchColumns[$j1]]
+   Write-Warning -Message ($row2[$MatchColumns[$j1]] -is [DBNull])
+}
+                        if (, 'hash' -contains $MatchColumns[$j1] -and ($row1[$MatchColumns[$j1]] -is [DBNull] -or $row2[$MatchColumns[$j1]] -is [DBNull])) {
+                           $c = 0
+                        }
+                        else {
+                           $c = -1
+                        }
                      }
                   }
                   else { # both MatchColumns -isnot [DBNull]
@@ -1643,14 +1710,16 @@ function Compare-DataFromTwoDataAdapters {
                         $c = [StringComparer]::Ordinal.Compare($row1[$MatchColumns[$j1]], $row2[$MatchColumns[$j1]]);
                      } # try
                      catch {
-                        [Management.Automation.ErrorRecord] $er1 = $_
+                        [Management.Automation.ErrorRecord] $er = $_
                      # Error Message with location of calling statement
                         [string[]] $msgs = @(
-                           "$($MyInvocation.MyCommand.Name): `"[StringComparer]::Ordinal.Compare`" for match column '$($MatchColumns[$j1])' threw an error", "rows1[$($i1-1)]['$($MatchColumns[$j1])'] type is $($row1[$MatchColumns[$j1]].GetType().FullName)", "rows2[$($i2)]['$($MatchColumns[$j1])'] type is $($row2[$MatchColumns[$j1]].GetType().FullName)"
+                           Get-MessagesForError -ErrorRecord $er -Activity "[StringComparer]::Ordinal.Compare for match column '$($MatchColumns[$j1])'"
+                           "Input #1 Row #$($i1 + 1)['$($MatchColumns[$j1])'] type is $($row1[$MatchColumns[$j1]].GetType().FullName)"
+                           "Input #2 Row #$($i2 + 1)['$($MatchColumns[$j1])'] type is $($row2[$MatchColumns[$j1]].GetType().FullName)"
                            Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
                         )
                         Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
-                        Write-Error -ErrorRecord $er1 -CategoryActivity $er1.CategoryInfo.Activity -CategoryTargetName $er1.CategoryInfo.TargetName -CategoryTargetType $er1.CategoryInfo.TargetType
+                        Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
                      } # catch
                      } # else (both MatchColumns -isnot [DBNull])
                   }
@@ -1669,21 +1738,67 @@ function Compare-DataFromTwoDataAdapters {
 
          } # else ($i1 -le $dataRowLists[0].Count -and $i2 -le $dataRowLists[1].Count)
 
+         [bool] $first1 = $true
+         [bool] $first2 = $true
+         [bool] $first3 = $true
+
          if ($c -lt 0) {
-            $WhenNotMatched.InvokeReturnAsIs(1, $row1)
+
+            [Management.Automation.CallStackFrame] $csfTry = (gcs)[0]; try {
+               $WhenNotMatched.InvokeReturnAsIs(1, $row1, $row2)
+               $first1 = $false
+            }
+            catch {
+               [Management.Automation.ErrorRecord] $er = $_
+            # Error Message with location of calling statement
+               [string[]] $msgs = @(
+                  Get-MessagesForError -ErrorRecord $er -Activity '-WhenNotMatched callback'
+                  'Callback: -WhenNotMatched for Input #1'
+                  Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
+               )
+               Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
+               Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
+               if ($first1) {
+                  Write-Warning 'Terminating due to failure of first WhenNotMatched callback.'
+                  return
+               }
+            }
+
             $prev1 = $row1
             $i1 += 1
             if ($i1 -lt $dataRowLists[0].Count) {
                $row1 = $dataRowLists[0][$i1]
             }
+
          }
          elseif ($c -gt 0) {
-            $WhenNotMatched.InvokeReturnAsIs(2, $row2)
+
+            [Management.Automation.CallStackFrame] $csfTry = (gcs)[0]; try {
+               $WhenNotMatched.InvokeReturnAsIs(2, $row2, $row1)
+               $first2 = $false
+            }
+            catch {
+               [Management.Automation.ErrorRecord] $er = $_
+            # Error Message with location of calling statement
+               [string[]] $msgs = @(
+                  Get-MessagesForError -ErrorRecord $er -Activity '-WhenNotMatched callback'
+                  'Callback: -WhenNotMatched for Input #2'
+                  Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
+               )
+               Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
+               Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
+               if ($first2) {
+                  Write-Warning 'Terminating due to failure of first WhenNotMatched callback.'
+                  return
+               }
+            }
+
             $prev2 = $row2
             $i2 += 1
             if ($i2 -lt $dataRowLists[1].Count) {
                $row2 = $dataRowLists[1][$i2]
             }
+
          }
          else {
          # Compare the CompareColumns
@@ -1693,37 +1808,55 @@ function Compare-DataFromTwoDataAdapters {
                [Management.Automation.CallStackFrame] $csf0 = (gcs)[0]; if ($row1.Table.Columns.ColumnName -contains $CompareColumns[$j1]) {
                   if ($row1[$CompareColumns[$j1]] -is [DBNull]) {
                      if ($row2[$CompareColumns[$j1]] -is [DBNull]) {
+if ($row1 -contains 'external scripts enabled' -or $row2 -contains 'external scripts enabled') {
+   Write-Warning -Message "Both '$($CompareColumns[$j1])' NULL"
+}
                         $c = 0
                         $same += 1
                      } # if ($row2[$CompareColumns[$j1]] -is [DBNull])
                      else { # $row2[$CompareColumns[$j1]] -isnot [DBNull]
+if ($row1 -contains 'external scripts enabled' -or $row2 -contains 'external scripts enabled') {
+   Write-Warning -Message "Input #1 '$($CompareColumns[$j1])' NULL, Input #2 '$CompareColumns[$j1]' '$()'"
+}
                         $c = -1
                         $diff += 1
                      } # else ($row2[$CompareColumns[$j1]] -isnot [DBNull])
                   } # if ($row1[$CompareColumns[$j1]] -is [DBNull])
                   else { # $row1[$CompareColumns[$j1]] -isnot [DBNull]
                      if ($row2[$CompareColumns[$j1]] -is [DBNull]) {
+if ($row1 -contains 'external scripts enabled' -or $row2 -contains 'external scripts enabled') {
+   Write-Warning -Message "Input #1 '$($CompareColumns[$j1])' '$()', Input #2 '$($CompareColumns[$j1])' NULL"
+}
                         $c = 1
                         $diff += 1
                      } # if ($row2[$CompareColumns[$j1]] -is [DBNull])
                      else { # both CompareColumns -isnot [DBNull]
                         [Management.Automation.CallStackFrame] $csfTry = (gcs)[0]; try {
-                           if ([StringComparer]::Ordinal.Compare($row1[$CompareColumns[$j1]], $row2[$CompareColumns[$j1]]) -eq 0) {
+#                           if ([StringComparer]::Ordinal.Compare($row1[$CompareColumns[$j1]], $row2[$CompareColumns[$j1]]) -eq 0) {
+                           if ([System.Collections.StructuralComparisons]::StructuralComparer.Compare($row1[$CompareColumns[$j1]], $row2[$CompareColumns[$j1]]) -eq 0) {
+if ($row1 -contains 'external scripts enabled' -or $row2 -contains 'external scripts enabled') {
+   Write-Warning -Message "Input #1 '$($CompareColumns[$j1])' '$($row1[$CompareColumns[$j1]])', Input #2 '$($CompareColumns[$j1])' '$($row2[$CompareColumns[$j1]])' - SAME"
+}
                               $same += 1
                            }
                            else {
+if ($row1 -contains 'external scripts enabled' -or $row2 -contains 'external scripts enabled') {
+   Write-Warning -Message "Input #1 '$($CompareColumns[$j1])' '$($row1[$CompareColumns[$j1]])', Input #2 '$($CompareColumns[$j1])' '$($row2[$CompareColumns[$j1]])' - DIFF"
+}
                               $diff += 1
                            }
                         } # try
                         catch {
-                           [Management.Automation.ErrorRecord] $er1 = $_
+                           [Management.Automation.ErrorRecord] $er = $_
                         # Error Message with location of calling statement
                            [string[]] $msgs = @(
-                              "$($MyInvocation.MyCommand.Name): `"[StringComparer]::Ordinal.Compare`" for compare column '$($CompareColumns[$j1])' threw an error", "rows1[$($i1-1)]['$($CompareColumns[$j1])'] type is $($row1[$CompareColumns[$j1]].GetType().FullName)", "rows2[$($i2)]['$($CompareColumns[$j1])'] type is $($row2[$CompareColumns[$j1]].GetType().FullName)"
+                              Get-MessagesForError -ErrorRecord $er -Activity "[StringComparer]::Ordinal.Compare for compare column '$($CompareColumns[$j1])'"
+                              "Input #1 Row #$($i1+1) ['$($CompareColumns[$j1])'] type is $($row1[$CompareColumns[$j1]].GetType().FullName)"
+                              "Input #2 Row #$($i2+1) ['$($CompareColumns[$j1])'] type is $($row2[$CompareColumns[$j1]].GetType().FullName)"
                               Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
                            )
                            Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
-                           Write-Error -ErrorRecord $er1 -CategoryActivity $er1.CategoryInfo.Activity -CategoryTargetName $er1.CategoryInfo.TargetName -CategoryTargetType $er1.CategoryInfo.TargetType
+                           Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
                         } # catch
                      } # else (both CompareColumns -isnot [DBNull])
                   } # else ($row1[$CompareColumns[$j1]] -isnot [DBNull])
@@ -1736,10 +1869,36 @@ function Compare-DataFromTwoDataAdapters {
                   )
                   $activity = "[StringComparer]::Ordinal.Compare(row1['$($CompareColumns[$j1])', row2['$($CompareColumns[$j1])')"
                   Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -CategoryReason 'Column not found' -CategoryActivity $activity -CategoryTargetName $CompareColumns[$j1] -CategoryTargetType 'Column Name'
+if ($CompareColumns[$j1] -eq 'owner_server_principal_tenant_id') {
+   Write-Warning -Message 'PF 1863'
+   foreach ($colname in $row1.Table.Columns.ColumnName) {
+      Write-Warning -Message $colname
+   }
+}
                   return
                } # else ($row1.Table.Columns.ColumnName -notcontains $CompareColumns[$j1])
             } # for ($j1 = 0; $j1 -lt $CompareColumns.Count; $j1 += 1)
-            $WhenMatched.InvokeReturnAsIs($row1, $row2, $same, $diff)
+
+            [Management.Automation.CallStackFrame] $csfTry = (gcs)[0]; try {
+               $WhenMatched.InvokeReturnAsIs($row1, $row2, $same, $diff)
+               $first3 = $false
+            }
+            catch {
+               [Management.Automation.ErrorRecord] $er = $_
+            # Error Message with location of calling statement
+               [string[]] $msgs = @(
+                  Get-MessagesForError -ErrorRecord $er -Activity '-WhenMatched callback'
+                  'Callback: -WhenMatched'
+                  Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
+               )
+               Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
+               Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
+               if ($first3) {
+                  Write-Warning 'Terminating due to failure of first WhenMatched callback.'
+                  return
+               }
+            }
+
             $prev1 = $row1
             $prev2 = $row2
             $i1 += 1
@@ -1760,7 +1919,7 @@ function Compare-DataFromTwoDataAdapters {
 
 
 function Compare-Data {
-   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false, ConfirmImpact = 'Medium')]
    [OutputType([Data.DataRow[]])]
    Param(
       [Parameter(ParameterSetName = 'OneDatabase', Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
@@ -1776,32 +1935,34 @@ function Compare-Data {
       [Parameter(ParameterSetName = 'ForEachDatabase', Position = 1, Mandatory = $true, ValueFromPipeline = $false)]
       [Parameter(ParameterSetName = 'DataAdapters', Position = 1, Mandatory = $true, ValueFromPipeline = $false)]
       [string[]] $MatchColumns,
-      [Parameter(ParameterSetName = 'OneDatabase', Position = 3, Mandatory = $true, ValueFromPipeline = $false)]
-      [Parameter(ParameterSetName = 'ForEachDatabase', Position = 2, Mandatory = $true, ValueFromPipeline = $false)]
-      [Parameter(ParameterSetName = 'DataAdapters', Position = 2, Mandatory = $true, ValueFromPipeline = $false)]
-      [string[]] $CompareColumns,
-      [Parameter(ParameterSetName = 'OneDatabase', Position = 4, Mandatory = $false, ValueFromPipeline = $false)]
-      [Parameter(ParameterSetName = 'ForEachDatabase', Position = 3, Mandatory = $false, ValueFromPipeline = $false)]
-      [Parameter(ParameterSetName = 'DataAdapters', Position = 3, Mandatory = $false, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'OneDatabase', Position = 3, Mandatory = $false, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'ForEachDatabase', Position = 2, Mandatory = $false, ValueFromPipeline = $false)]
+      [Parameter(ParameterSetName = 'DataAdapters', Position = 2, Mandatory = $false, ValueFromPipeline = $false)]
       [scriptblock] $WhenMatchesFound,
-      [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
+      [Parameter(Mandatory = $true, ValueFromPipeline = $false)]
+      [Management.Automation.CallStackFrame] $SQLStatementLocation,
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
 
    Begin {
 
-      if ($CallStackFrame -eq $NULL) {
-         $CallStackFrame = (gcs)[1]
-      }
-
       if ($CallStackCount -eq -1) {
          $CallStackCount = 2
       }
       else {
          $CallStackCount += 1
+      }
+
+      for ($j = 0; $j -lt $CompareColumns.Count; $j += 1) {
+         if ($MatchColumns -contains $CompareColumns[$j]) {
+         # Warning with location of calling statement
+            [string[]] $msgs = @(
+               "CompareColumns should not include '$($CompareColumn[${j}])' which is a MatchColumn"
+               Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
+            )
+            Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
+         }
       }
 
       [Collections.Generic.List[Data.Common.DbDataAdapter]] $dataAdapterList = New-Object -TypeName 'Collections.Generic.List[Data.Common.DbDataAdapter]'
@@ -1813,8 +1974,7 @@ function Compare-Data {
    } # Begin
 
    Process {
-      $DataAdapters | % {
-         [Data.Common.DbDataAdapter] $da = $_
+      foreach ($da in $DataAdapters) {
 
          $dataAdapterList.Add($da)
          [Data.DataSet] $ds = New-DataSet
@@ -1829,19 +1989,23 @@ function Compare-Data {
              $params.ForEachDatabase = $ForEachDatabase
          }
 
+#         $params.DatabaseName or $params.ForEachDatabase
          $params.DataAdapter = $da
          $params.DataSet = $ds
+#         $params.DataSetIndex = 0
+#         $params.TableIndex = 0
+         $params.SQLStatementLocation = $SQLStatementLocation
+         $params.CallStackCount = $CallStackCount
 
+         [Data.DataRow[]] $rows = Get-Rows @params
          $dataRowLists.Add( ([Collections.Generic.List[Data.DataRow]] $dataRowList = (New-Object -TypeName 'Collections.Generic.List[Data.DataRow]') ) )
-
-         [Data.DataRow[]] $rows = Get-Rows @params -CallStackFrame $CallStackFrame
          $dataRowList.AddRange($rows)
          for ($i = 1; $i -lt $ds.Tables.Count; $i += 1) {
-            [Data.DataRow[]] $rows = Get-Rows -DataSet $ds -DataSetIndex 0 -TableIndex $i -CallStackFrame $CallStackFrame
+            [Data.DataRow[]] $rows = Get-Rows -DataSet $ds -DataSetIndex 0 -TableIndex $i -SQLStatementLocation $SQLStatementLocation -CallStackCount $CallStackCount
             $dataRowList.AddRange($rows)
          }
 
-      }
+      } # foreach ($da in $DataAdapters)
    } # Process
 
    End {
@@ -1866,6 +2030,7 @@ function Compare-Data {
       } # for
 
       [Data.DataRow[]] $prevs = , $null * $nDataAdapters
+      [bool] $first = $true
 
       while ($hasRowsLeft) {
 
@@ -1893,14 +2058,16 @@ function Compare-Data {
                            $c = [StringComparer]::Ordinal.Compare($prevs[$i][$MatchColumns[$j1]], $daRows[$i][$MatchColumns[$j1]])
                         } # try
                         catch {
-                           [Management.Automation.ErrorRecord] $er1 = $_
+                           [Management.Automation.ErrorRecord] $er = $_
                         # Error Message with location of calling statement
                            [string[]] $msgs = @(
-                              "$($MyInvocation.MyCommand.Name): `"[StringComparer]::Ordinal.Compare`" for match column '$($MatchColumns[$j1])' threw an error", "daRows[${i}][$($is[$i]-1)]['$($MatchColumns[$j1])'] type is $($prevs[$i][$MatchColumns[$j1]].GetType().FullName)", "daRows[${i}][$($is[$i])]['$($MatchColumns[$j1])'] type is $($daRows[$i][$MatchColumns[$j1]].GetType().FullName)"
+                              Get-MessagesForError -ErrorRecord $er -Activity "[StringComparer]::Ordinal.Compare for match column '$($MatchColumns[$j1])'"
+                              "Input #$($i+1) Row #$($is[$i]) ['$($MatchColumns[$j1])'] type is $($prevs[$i][$MatchColumns[$j1]].GetType().FullName)"
+                              "Input #$($i+1) Row #$($is[$i]+1) ['$($MatchColumns[$j1])'] type is $($daRows[$i][$MatchColumns[$j1]].GetType().FullName)"
                               Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
                            )
                            Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
-                           Write-Error -ErrorRecord $er1 -CategoryActivity $er1.CategoryInfo.Activity -CategoryTargetName $er1.CategoryInfo.TargetName -CategoryTargetType $er1.CategoryInfo.TargetType
+                           Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
                         } # catch
                      } # else (both MatchColumns -isnot [DBNull])
                   }
@@ -1908,7 +2075,7 @@ function Compare-Data {
                if ($c -eq 0) {
                # Warning with location of calling statement
                   [string[]] $msgs = @(
-                     "$($MyInvocation.MyCommand.Name): Input #$($is[$i]) ($($DataAdapters[$i].SelectCommand.Connection.DataSource)) has duplicate match columns, rows ${is[$i]} and $($is[$i]+1)"
+                     "$($MyInvocation.MyCommand.Name): Input #$($is[$i]) ($($DataAdapters[$i].SelectCommand.Connection.DataSource)) has duplicate match columns, rows $($is[$i]) and $($is[$i]+1)"
                      for ($j2 = 0; $j2 -lt $j1; $j2 += 1) {
                         "'$($MatchColumns[$j2])' [$($prevs[$i][$MatchColumns[$j2]].GetType().FullName)] '$($prevs[$i][$MatchColumns[$j2]])' = [$($daRows[$i][$MatchColumns[$j2]].GetType().FullName)] '$($daRows[$i][$MatchColumns[$j2]])'"
                      }
@@ -1919,7 +2086,7 @@ function Compare-Data {
                elseif ($c -gt 0) {
                # Warning with location of calling statement
                   [string[]] $msgs = @(
-                     "$($MyInvocation.MyCommand.Name): Input #$($is[$i]) ($($DataAdapters[$i].SelectCommand.Connection.DataSource)) is not in the correct order, rows ${is[$i]} and $($is[$i]+1)"
+                     "$($MyInvocation.MyCommand.Name): Input #$($is[$i]) ($($DataAdapters[$i].SelectCommand.Connection.DataSource)) is not in the correct order, rows $($is[$i]) and $($is[$i]+1)"
                      for ($j2 = 0; $j2 -lt $j1 - 1; $j2 += 1) {
                         "'$($MatchColumns[$j2])' [$($prevs[$i][$MatchColumns[$j2]].GetType().FullName)] '$($prevs[$i][$MatchColumns[$j2]])' = [$($daRows[$i][$MatchColumns[$j2]].GetType().FullName)] '$($daRows[$i][$MatchColumns[$j2]])'"
                      }
@@ -1964,6 +2131,8 @@ function Compare-Data {
                   [int] $c = 0
                   for ($j1 = 0; $j1 -lt $MatchColumns.Count -and $c -eq 0; $j1 += 1) {
 
+               [Management.Automation.CallStackFrame] $csf0 = (gcs)[0]; if ($daRows[$i].Table.Columns.ColumnName -contains $MatchColumns[$j1]) {
+
                      if ($daRows[$i][$MatchColumns[$j1]] -is [DBNull]) {
                         if ($daRows[$lowest][$MatchColumns[$j1]] -isnot [DBNull]) {
                         # non-NULL -gt NULL
@@ -1982,17 +2151,31 @@ function Compare-Data {
                               $c = [StringComparer]::Ordinal.Compare($daRows[$lowest][$MatchColumns[$j1]], $daRows[$i][$MatchColumns[$j1]]);
                            } # try
                            catch {
-                              [Management.Automation.ErrorRecord] $er1 = $_
+                              [Management.Automation.ErrorRecord] $er = $_
                            # Error Message with location of calling statement
                               [string[]] $msgs = @(
-                                 "$($MyInvocation.MyCommand.Name): `"[StringComparer]::Ordinal.Compare`" for match column '$($MatchColumns[$j1])' threw an error", "daRows[${i}][$($is[$i]-1)]['$($MatchColumns[$j1])'] type is $($daRows[$i][$MatchColumns[$j1]].GetType().FullName)", "rows2[$($i2)]['$($MatchColumns[$j1])'] type is $($row2[$MatchColumns[$j1]].GetType().FullName)"
+                                 Get-MessagesForError -ErrorRecord $er -Activity "[StringComparer]::Ordinal.Compare`" for match column '$($MatchColumns[$j1])'"
+                                 "Input #$($lowest+1) Row # $($is[$lowest]) ['$($MatchColumns[$j1])'] type is $($daRows[$lowest][$MatchColumns[$j1]].GetType().FullName)"
+                                 "Input #$($i+1) Row # $($is[$i]+1) ['$($MatchColumns[$j1])'] type is $($daRows[$i][$MatchColumns[$j1]].GetType().FullName)"
                                  Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
                               )
                               Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
-                              Write-Error -ErrorRecord $er1 -CategoryActivity $er1.CategoryInfo.Activity -CategoryTargetName $er1.CategoryInfo.TargetName -CategoryTargetType $er1.CategoryInfo.TargetType
+                              Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
                            } # catch
                         } # else ($daRows[$lowest][$MatchColumns[$j1]] -isnot [DBNull])
                      } # else ($daRows[$i][$MatchColumns[$j1]] -isnot [DBNull])
+
+               } # if ($daRows[$i].Table.Columns.ColumnName -contains $MatchColumns[$j1])
+               else { # $daRows[$i].Table.Columns.ColumnName -notcontains $MatchColumns[$j1]
+               # Error Message with location of calling statement
+                  [string[]] $msgs = @(
+                     "MatchColumn '$($MatchColumns[$j1])' is not a column in the rows provided"
+                     Get-CallStackFunctionAndLocation -CallStackFrame $csf0 -CallStackCount $CallStackCount
+                  )
+                  $activity = "[StringComparer]::Ordinal.Compare(daRows[${i}]['$($MatchColumns[$j1])', row2['$($MatchColumns[$j1])')"
+                  Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -CategoryReason 'Column not found' -CategoryActivity $activity -CategoryTargetName $MatchColumns[$j1] -CategoryTargetType 'Column Name'
+                  return
+               } # else ($daRows[$i].Table.Columns.ColumnName -notcontains $MatchColumns[$j1])
 
                   } # for ($j1 = 0; $j1 -lt $MatchColumns.Count -and $c -eq 0; $j1 += 1)
 
@@ -2028,7 +2211,26 @@ function Compare-Data {
                $lowestRows[$i] = $emptyRow
             }
          } # for ($i ...)
-         $WhenMatchesFound.InvokeReturnAsIs( (, $lowestRows) )
+
+         [Management.Automation.CallStackFrame] $csfTry = (gcs)[0]; try {
+            $WhenMatchesFound.InvokeReturnAsIs( (, $lowestRows) )
+            $first = $false
+         }
+         catch {
+            [Management.Automation.ErrorRecord] $er = $_
+         # Error Message with location of calling statement
+            [string[]] $msgs = @(
+               Get-MessagesForError -ErrorRecord $er -Activity '-WhenMatchesFound callback'
+               'Callback: -WhenMatchesFound'
+               Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
+            )
+            Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
+            Write-Error -ErrorRecord $er -CategoryActivity $er.CategoryInfo.Activity -CategoryTargetName $er.CategoryInfo.TargetName -CategoryTargetType $er.CategoryInfo.TargetType
+               if ($first) {
+                  Write-Warning 'Terminating due to failure of first WhenMatchesFound callback.'
+                  return
+               }
+         }
 
          $hasRowsLeft = $false
          for ($i = 0; $i -lt $nDataAdapters; $i += 1) {

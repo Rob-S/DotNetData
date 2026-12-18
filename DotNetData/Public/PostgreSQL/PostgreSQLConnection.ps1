@@ -16,7 +16,7 @@ Install-Package -Name 'Npgsql' -RequiredVersion '4.0.12' -Source 'nuget.org' -Sc
 $Script:pgcsb = $null
 
 function New-PostgreSqlConnection {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.Common.DbConnection[]])]
    Param(
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
@@ -30,9 +30,6 @@ function New-PostgreSqlConnection {
       [String] $UserName = [NullString]::Value,
       [Parameter(Position = 3, Mandatory = $false, ValueFromPipeline = $false)]
       [String] $DatabaseName = 'postgres',
-      [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
@@ -83,7 +80,7 @@ Add-Type -Path (Join-Path $DllDir "Npgsql.dll")
 # Open Source: [Npgsql.NpgsqlConnectionStringBuilder], [Npgsql.NpgsqlConnection]
 # Commercial:  [Devart.Data.PostgreSql.PgSqlConnectionStringBuilder], [Devart.Data.PostgreSql.PgSqlConnection]
 
-      if ($Script:pgcsb -eq $NULL) {
+      if ($null -eq $Script:pgcsb) {
          [Npgsql.NpgsqlConnectionStringBuilder] $Script:pgcsb = New-Object -TypeName 'Npgsql.NpgsqlConnectionStringBuilder'
       }
 
@@ -97,16 +94,16 @@ Add-Type -Path (Join-Path $DllDir "Npgsql.dll")
 
       foreach ($aServer in $Server) {
 
-         if ($aServer -eq $null) {
+         if ($null -eq $aServer) {
             Write-Warning -Message 'An item in the $Server array should not be null'
             $writeServerArray = $true
             return
          }
 
-         if ($Script:pgcsb -eq $null) {
+         if ($null -eq $Script:pgcsb) {
             Write-Output -InputObject ([Data.Common.DbConnection] $null)
-         } # if ($Script:pgcsb -eq $null)
-         else { # $Script:pgcsb -ne $null
+         } # if ($null -eq $Script:pgcsb)
+         else { # $null -ne $Script:pgcsb
 
             Initialize-PostgreSqlConnectionStringBuilder -ConnectionStringBuilder $Script:pgcsb
 
@@ -135,8 +132,8 @@ Add-Type -Path (Join-Path $DllDir "Npgsql.dll")
 
             $Script:pgcsb['Database'] = $DatabaseName
 
-            [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -Server $aServer -CallStackFrame $CallStackFrame
-            if ($Credential -eq $NULL) {
+            [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -Server $aServer -CallStackCount $CallStackCount
+            if ($null -eq $Credential) {
                return $null
             }
             $Script:pgcsb['UserName'] = $Credential.UserName
@@ -184,7 +181,7 @@ Add-Type -Path (Join-Path $DllDir "Npgsql.dll")
 
             Write-Output -InputObject $conn
 
-         } # else ($Script:pgcsb -ne $null)
+         } # else ($null -ne $Script:pgcsb)
 
       } # foreach ($aServer in $Server)
 

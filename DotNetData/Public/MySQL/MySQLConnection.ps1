@@ -9,7 +9,7 @@ $Script:mycsb = $NULL
 #[int] $Script:DefaultCommandTimeout = 300 # default is 30
 
 function New-MySqlConnection {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.Common.DbConnection[]])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
@@ -22,9 +22,6 @@ function New-MySqlConnection {
       [Parameter(Position = 3, Mandatory = $false, ValueFromPipeline = $false)]
       [String] $DatabaseName = 'MySQL',
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
-      [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
 
@@ -32,10 +29,6 @@ function New-MySqlConnection {
 
       [Management.Automation.ErrorRecord] $ex = $null
          # prevent variable from being optimized in nested scopes
-
-      if ($CallStackFrame -eq $NULL) {
-         [Management.Automation.CallStackFrame] $CallStackFrame = (gcs)[1]
-      }
 
       if ($CallStackCount -eq -1) {
          $CallStackCount = 2
@@ -64,7 +57,7 @@ function New-MySqlConnection {
 
    # Initialize script variable - ConnectionStringBuilder
 
-      if ($Script:mycsb -eq $NULL) {
+      if ($null -eq $Script:mycsb) {
          [MySql.Data.MySqlClient.MySqlConnectionStringBuilder] $Script:mycsb = New-Object -TypeName 'MySql.Data.MySqlClient.MySqlConnectionStringBuilder'
       }
 
@@ -77,10 +70,10 @@ function New-MySqlConnection {
 
       foreach ($aServer in $Server) {
 
-         if ($Script:mycsb -eq $null) {
+         if ($null -eq $Script:mycsb) {
             Write-Output -InputObject ([Data.Common.DbConnection] $null)
-         } # if ($Script:mycsb -eq $null)
-         else { # $Script:mycsb -ne $null
+         } # if ($null -eq $Script:mycsb)
+         else { # $null -ne $Script:mycsb
 
             Initialize-MySqlConnectionStringBuilder -ConnectionStringBuilder $Script:mycsb
 
@@ -90,8 +83,8 @@ function New-MySqlConnection {
             }
             $Script:mycsb['Database'] = $DatabaseName
             $Script:mycsb['UserID'] = $UserName
-            [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -Server $aServer -CallStackFrame $CallStackFrame
-            if ($Credential -eq $NULL) {
+            [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -Server $aServer -CallStackCount $CallStackCount
+            if ($null -eq $Credential) {
                return $null
             }
             $Script:mycsb['UserID'] = $Credential.UserName
@@ -125,7 +118,7 @@ function New-MySqlConnection {
          # Return the Connection regardless of State 'Open' or not
             Write-Output -InputObject $conn
 
-         } # else ($Script:mycsb -ne $null)
+         } # else ($null -ne $Script:mycsb)
 
       } # foreach ($aServer in $Server)
 

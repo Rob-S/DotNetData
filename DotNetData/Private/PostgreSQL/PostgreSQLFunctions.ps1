@@ -8,7 +8,7 @@
 
 
 function Initialize-PostgreSqlConnectionStringBuilder {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.Common.DbConnection[]])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]

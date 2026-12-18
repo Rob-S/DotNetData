@@ -5,7 +5,7 @@
 #[int] $Script:DefaultCommandTimeout = 300 # default is 30
 
 function Initialize-SQLiteConnectionStringBuilder {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.Common.DbConnection[]])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]

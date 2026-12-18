@@ -9,7 +9,7 @@ $Script:ddcsb = $NULL
 #[int] $Script:DefaultCommandTimeout = 300 # default is 30
 
 function New-DynamoDBConnection {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.Common.DbConnection[]])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $false)]
@@ -22,9 +22,6 @@ function New-DynamoDBConnection {
       [Parameter(Position = 3, Mandatory = $false, ValueFromPipeline = $false)]
       [String] $DatabaseName = 'DynamoDB',
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
-      [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
 
@@ -32,10 +29,6 @@ function New-DynamoDBConnection {
 
       [Management.Automation.ErrorRecord] $ex = $null
          # prevent variable from being optimized in nested scopes
-
-      if ($CallStackFrame -eq $NULL) {
-         [Management.Automation.CallStackFrame] $CallStackFrame = (gcs)[1]
-      }
 
       if ($CallStackCount -eq -1) {
          $CallStackCount = 2
@@ -64,7 +57,7 @@ function New-DynamoDBConnection {
 
    # Initialize script variable - ConnectionStringBuilder
 
-      if ($Script:ddcsb -eq $NULL) {
+      if ($null -eq $Script:ddcsb) {
          [DynamoDB.Data.DynamoDBClient.DynamoDBConnectionStringBuilder] $Script:ddcsb = New-Object -TypeName 'DynamoDB.Data.DynamoDBClient.DynamoDBConnectionStringBuilder'
       }
 
@@ -77,10 +70,10 @@ function New-DynamoDBConnection {
 
       foreach ($aServer in $Server) {
 
-         if ($Script:ddcsb -eq $null) {
+         if ($null -eq $Script:ddcsb) {
             Write-Output -InputObject ([Data.Common.DbConnection] $null)
-         } # if ($Script:ddcsb -eq $null)
-         else { # $Script:ddcsb -ne $null
+         } # if ($null -eq $Script:ddcsb)
+         else { # $null -ne $Script:ddcsb
 
             Initialize-DynamoDBConnectionStringBuilder -ConnectionStringBuilder $Script:ddcsb
 
@@ -90,8 +83,8 @@ function New-DynamoDBConnection {
             }
             $Script:ddcsb['Database'] = $DatabaseName
             $Script:ddcsb['UserID'] = $UserName
-            [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -Server $aServer -CallStackFrame $CallStackFrame
-            if ($Credential -eq $NULL) {
+            [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -Server $aServer -CallStackCount $CallStackCount
+            if ($null -eq $Credential) {
                return $null
             }
             $Script:ddcsb['UserID'] = $Credential.UserName
@@ -126,7 +119,7 @@ function New-DynamoDBConnection {
 
             Write-Output -InputObject $conn
 
-         } # else ($Script:ddcsb -ne $null)
+         } # else ($null -ne $Script:ddcsb)
 
       } # foreach ($aServer in $Server)
 

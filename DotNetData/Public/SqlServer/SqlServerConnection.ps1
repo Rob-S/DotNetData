@@ -7,7 +7,7 @@
 #[int] $Script:DefaultCommandTimeout = 300 # default is 30
 
 function New-SqlServerConnection {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.Common.DbConnection[]])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
@@ -39,7 +39,7 @@ function New-SqlServerConnection {
 
    Begin {
 
-      if ($CallStackFrame -eq $NULL) {
+      if ($null -eq $CallStackFrame) {
          [Management.Automation.CallStackFrame] $CallStackFrame = (gcs)[1]
       }
 
@@ -59,7 +59,7 @@ function New-SqlServerConnection {
 
    # Initialize script variable - ConnectionStringBuilder
 
-      if ($Script:sscsb -eq $NULL) {
+      if ($null -eq $Script:sscsb) {
          [Data.SqlClient.SqlConnectionStringBuilder] $Script:sscsb = New-Object -TypeName 'Data.SqlClient.SqlConnectionStringBuilder'
       }
 
@@ -80,10 +80,10 @@ function New-SqlServerConnection {
          $queue.Enqueue($aServer)
          [void] $alreadyBeingTried.Add($aServer)
 
-         if ($Script:sscsb -eq $null) {
+         if ($null -eq $Script:sscsb) {
             Write-Output -InputObject ([Data.Common.DbConnection] $null)
-         } # if ($Script:sscsb -eq $null)
-         else { # $Script:sscsb -ne $null
+         } # if ($null -eq $Script:sscsb)
+         else { # $null -ne $Script:sscsb
 
             while ($queue.Count -gt 0) {
                [String] $tryServer = $queue.Dequeue()
@@ -108,8 +108,8 @@ function New-SqlServerConnection {
                   'UserName' {
                      $Script:sscsb['Integrated Security'] = $false
                      $Script:sscsb['User ID'] = $UserName
-                     [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -Server $aServer -CallStackFrame $CallStackFrame
-                     if ($Credential -eq $null -or [String]::IsNullOrWhiteSpace($Credential.GetNetworkCredential().Password)) {
+                     [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -Server $aServer -CallStackCount $CallStackCount
+                     if ($null -eq $Credential -or [String]::IsNullOrWhiteSpace($Credential.GetNetworkCredential().Password)) {
                         Write-Error -Message "Connection for server '${tryServer}' not created due to missing credentials for UserName '${UserName}'" -CategoryReason 'Missing credentials' -CategoryTargetName $MyInvocation.MyCommand.Name -CategoryTargetType 'Credentials'
                         return
                      }
@@ -130,7 +130,7 @@ function New-SqlServerConnection {
 #               $Script:sscsb['Workstation ID'] = [System.Net.DNS]::GetHostByName($Null).HostName
                $Script:sscsb['Workstation ID'] = $computerName
 
-               if ($PSVersionTable.PSVersion.Major -ge 3 -and $MultiSubnetFailover -ne $null) {
+               if ($PSVersionTable.PSVersion.Major -ge 3 -and $null -ne $MultiSubnetFailover) {
                   $Script:sscsb['MultiSubnetFailover'] = $MultiSubnetFailover
                }
 
@@ -173,10 +173,10 @@ function New-SqlServerConnection {
                      # Check for DNS CNAME record with this $tryServer as an alias for a canonical name
                         [Object[]] $dnsRecords = Resolve-DnsName -Name $tryServer -Type 'CNAME' -Verbose:$false
                            # Object[ Microsoft.DnsClient.Commands.DnsRecord_PTR | Microsoft.DnsClient.Commands.DnsRecord_A ]
-                        if ($dnsRecords -eq $null) {
+                        if ($null -eq $dnsRecords) {
                            Write-Warning -Message "SqlServerConnection.ps1: No CNAME DNS records for DNS name '${tryServer}'"
-                        } # if ($dnsRecords -eq $null)
-                        else { # $dnsRecords -ne $null
+                        } # if ($null -eq $dnsRecords)
+                        else { # $null -ne $dnsRecords
                            Write-Verbose -Message "Resolve-DnsName -Name '${tryServer}' -Type 'CNAME' - $($dnsRecords.Count) DNS Record(s)"
                            $dnsRecords | % {
                               $dnsRecord = $_
@@ -195,10 +195,10 @@ function New-SqlServerConnection {
 
                         # Check for alternate host name(s)
                            [Object[]] $dnsRecords = Resolve-DnsName -Name $tryServer -Type 'A_AAAA' -Verbose:$false
-                           if ($dnsRecords -eq $null) {
+                           if ($null -eq $dnsRecords) {
                               Write-Warning -Message "SqlServerConnection.ps1: No A_AAAA DNS records for DNS name '${tryServer}'"
-                           } # if ($dnsRecords -eq $null)
-                           else { # $dnsRecords -ne $null
+                           } # if ($null -eq $dnsRecords)
+                           else { # $null -ne $dnsRecords
                            Write-Verbose -Message "Resolve-DnsName -Name '${tryServer}' -Type 'A_AAAA' - $($dnsRecords.Count) DNS Record(s)"
                            $dnsRecords | % {
                               $dnsRecord = $_
@@ -231,7 +231,7 @@ function New-SqlServerConnection {
                                        Write-Verbose -Message "[System.Net.Dns]::GetHostEntry('$($dnsRecord.IPAddress)') ${er}"
                                        [Net.IPHostEntry] $ipHostEntry = $null
                                     }
-                                    if ($ipHostEntry -ne $null) {
+                                    if ($null -ne $ipHostEntry) {
                                        [String] $anotherToTry = $ipHostEntry.HostName
                                        if ($alreadyBeingTried -notcontains $anotherToTry) {
                                        # Check to see if it is a CNAME
@@ -274,14 +274,14 @@ function New-SqlServerConnection {
                                              [void] $alreadyBeingTried.Add($anotherToTry)
                                           }
                                        }
-                                    } # if ($ipHostEntry -ne $null)
+                                    } # if ($null -ne $ipHostEntry)
                                  }
                                  else {
                                     Write-Warning -Message "Unexpected 'Answer' Type: $($dnsRecord.Type)"
                                  }
                               } # if ($dnsRecord.Section -eq 'Answer')
                            } # % $dnsRecords
-                        } # else ($dnsRecords -ne $null)
+                        } # else ($null -ne $dnsRecords)
 
                      } # if ($er.Exception.HResult -eq 0x80131501)
                   } # if ($er.FullyQualifiedErrorId -eq 'SqlException')
@@ -289,7 +289,7 @@ function New-SqlServerConnection {
 
             } # while ($queue.Count -gt 0)
 
-         } # else ($Script:sscsb -ne $null)
+         } # else ($null -ne $Script:sscsb)
 
       } # foreach ($aServer in $Server)
 

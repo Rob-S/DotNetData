@@ -29,7 +29,7 @@ else {
 
 # Source in the source files
 
-($pvtFileInfo + $pubFileInfo) | % {
+@($pvtFileInfo; $pubFileInfo) | % {
    [IO.FileInfo] $fileInfo = $_
    
    Try {

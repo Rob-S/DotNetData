@@ -3,7 +3,7 @@
 
 
 function Export-Table {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.DataRowCollection])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
@@ -37,7 +37,7 @@ function Export-Table {
                [String] $unqualTableName = $Matches[1]
             }
             elseif ($tblName -match '^(?:([^\.]+)\.)?([^\.]+)$') {
-               if ($Matches[1] -eq $null) {
+               if ($null -eq $Matches[1]) {
                   [String] $qualTableName = ConvertTo-SqlQuotedName -Name $Matches[2]
                }
                elseif ($Matches[1] -like '`[*`]') {

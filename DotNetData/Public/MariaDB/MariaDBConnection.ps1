@@ -9,7 +9,7 @@ $Script:mdcsb = $NULL
 #[int] $Script:DefaultCommandTimeout = 300 # default is 30
 
 function New-MariaDBConnection {
-   [CmdletBinding(PositionalBinding = $false)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.Common.DbConnection[]])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $false)]
@@ -22,9 +22,6 @@ function New-MariaDBConnection {
       [Parameter(Position = 3, Mandatory = $false, ValueFromPipeline = $false)]
       [String] $DatabaseName = 'MariaDB',
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
-      [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
 
@@ -32,10 +29,6 @@ function New-MariaDBConnection {
 
       [Management.Automation.ErrorRecord] $ex = $null
          # prevent variable from being optimized in nested scopes
-
-      if ($CallStackFrame -eq $NULL) {
-         [Management.Automation.CallStackFrame] $CallStackFrame = (gcs)[1]
-      }
 
       if ($CallStackCount -eq -1) {
          $CallStackCount = 2
@@ -64,7 +57,7 @@ function New-MariaDBConnection {
 
    # Initialize script variable - ConnectionStringBuilder
 
-      if ($Script:mdcsb -eq $NULL) {
+      if ($null -eq $Script:mdcsb) {
          [MariaDB.Data.MariaDBClient.MariaDBConnectionStringBuilder] $Script:mdcsb = New-Object -TypeName 'MariaDB.Data.MariaDBClient.MariaDBConnectionStringBuilder'
       }
 
@@ -77,10 +70,10 @@ function New-MariaDBConnection {
 
       foreach ($aServer in $Server) {
 
-         if ($Script:mdcsb -eq $null) {
+         if ($null -eq $Script:mdcsb) {
             Write-Output -InputObject ([Data.Common.DbConnection] $null)
-         } # if ($Script:mdcsb -eq $null)
-         else { # $Script:mdcsb -ne $null
+         } # if ($null -eq $Script:mdcsb)
+         else { # $null -ne $Script:mdcsb
 
             Initialize-MariaDBConnectionStringBuilder -ConnectionStringBuilder $Script:mdcsb
 
@@ -90,8 +83,8 @@ function New-MariaDBConnection {
             }
             $Script:mdcsb['Database'] = $DatabaseName
             $Script:mdcsb['UserID'] = $UserName
-            [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -Server $aServer -CallStackFrame $CallStackFrame
-            if ($Credential -eq $NULL) {
+            [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -Server $aServer -CallStackCount $CallStackCount
+            if ($null -eq $Credential) {
                return $null
             }
             $Script:mdcsb['UserID'] = $Credential.UserName
@@ -126,7 +119,7 @@ function New-MariaDBConnection {
 
             Write-Output -InputObject $conn
 
-         } # else ($Script:mdcsb -ne $null)
+         } # else ($null -ne $Script:mdcsb)
 
       } # foreach ($aServer in $Server)
 

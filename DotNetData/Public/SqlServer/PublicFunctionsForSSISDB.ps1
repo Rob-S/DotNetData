@@ -124,64 +124,22 @@ Relationships
 [int] $Script:LongCommandTimeout = 600
 
 
-function Test-WriteError {
-   [CmdletBinding()]
-   [OutputType([string])]
-   Param (
-      [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
-      [ValidateCount(2, 2)]
-      [string[]] $InputObject
-   )
-
-   Begin {
-   }
-
-   Process {
-      $InputObject | % {
-         [string] $str = $_
-         if ($str -eq 'Error') {
-            [Management.Automation.ErrorRecord] $errorRecord = [Management.Automation.ErrorRecord]::new(
-               [Exception]::new("Test error"),
-               'TestId',
-               [Management.Automation.ErrorCategory]::NotSpecified,
-               $null
-            )
-            $PSCmdlet.WriteError($errorRecord)
-         }
-         Write-Warning -Message $str
-      }
-   }
-
-   End {
-      return 'Test'
-   }
-
-}
-
-
 <# catalog_properties and master_properties
 #>
 
 function New-DataAdapterForSSISProperties {
-   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $true)]
-   [OutputType([Data.Common.DbDataAdapter[]])]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
+   [OutputType([Data.Common.DbDataAdapter[]], [Management.Automation.CallStackFrame], [string[]], [string[]])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
       [Data.Common.DbConnection[]] $Connection,
       [Parameter(Position = 1, Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CommandTimeout = $Script:DefaultCommandTimeout,
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
-      [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
 
    Begin {
-
-      if ($CallStackFrame -eq $NULL) {
-         $CallStackFrame = (gcs)[1]
-      }
 
       if ($CallStackCount -eq -1) {
          $CallStackCount = 2
@@ -192,7 +150,8 @@ function New-DataAdapterForSSISProperties {
 
       [Collections.Generic.List[Data.Common.DbDataAdapter]] $dataAdapterList = New-Object -TypeName 'Collections.Generic.List[Data.Common.DbDataAdapter]'
       [bool] $first = $true
-      [string] $firstConnType = [NullString]::Value
+      [Type] $firstConnType = $null
+      [int] $nConnections = 0
       [bool] $allConnectionsAreSameType = $true
 
    } # Begin
@@ -207,8 +166,8 @@ function New-DataAdapterForSSISProperties {
          $allConnectionsAreSameType = $false
       }
 
-      $Connection | % {
-         [Data.Common.DbConnection] $conn = $_
+      foreach ($conn in $Connection) {
+         $nConnections += 1
 
       # [SSISDB].[catalog].[master_properties] was added in SQL Server 2017 (version 14)
 
@@ -231,11 +190,10 @@ function New-DataAdapterForSSISProperties {
 
 # SCHEMA_BUILD version might not be the same as SQL Server Version
 
-         [string] $version = Get-Scalar -Connection $conn -Query "select cp.[property_value] from [SSISDB].[catalog].[catalog_properties] cp where cp.[property_name] = N'SCHEMA_BUILD';"
+         [version] $version = Get-Scalar -Connection $conn -CommandText "select cp.[property_value] from [SSISDB].[catalog].[catalog_properties] cp where cp.[property_name] = N'SCHEMA_BUILD';" -CommandTimeout $Script:DefaultCommandTimeout -CallStackCount $CallStackCount
 
-         [Management.Automation.CallStackFrame] $csf0 = (gcs)[0]; [int] $majorVersion = ([version] $version).Major
-         if ($majorVersion -lt 14) {
-            [Data.Common.DbDataAdapter] $da = New-DataAdapter -Connection $conn -CommandTimeout $Script:DefaultCommandTimeout -Query @'
+         [Management.Automation.CallStackFrame] $sqlStatementLocation = (gcs)[0]; [Data.Common.DbDataAdapter] $da = if ($version.Major -lt 14) {
+            New-DataAdapter -Connection $conn -CommandTimeout $CommandTimeout -Query @'
 select cast(ServerProperty(N'ServerName') as nvarchar(128)) [ServerName],
    p.[property_type],
    p.[property_name],
@@ -256,7 +214,7 @@ order by p.[property_type] collate Latin1_General_BIN asc,
 '@
          } # if ($majorVersion -lt 14)
          else { # $majorVersion -ge 14
-            [Data.Common.DbDataAdapter] $da = New-DataAdapter -Connection $conn -CommandTimeout $Script:DefaultCommandTimeout -Query @'
+            New-DataAdapter -Connection $conn -CommandTimeout $CommandTimeout -Query @'
 select cast(ServerProperty(N'ServerName') as nvarchar(128)) [ServerName],
    p.[property_type],
    p.[property_name],
@@ -290,14 +248,13 @@ order by p.[property_type] collate Latin1_General_BIN asc,
 
    End {
 
-      [string[]] $matchColumns = 'property_type', 'property_name'
-      [string[]] $compareColumns = , 'property_value'
-
-      if ($allConnectionsAreSameType) {
-         return $dataAdapterList, $matchColumns, $compareColumns
+      if ($nConnections -eq 2 -and $allConnectionsAreSameType) {
+         [string[]] $matchColumns = 'property_type', 'property_name'
+         [string[]] $compareColumns = , 'property_value'
+         return $dataAdapterList, $sqlStatementLocation, $matchColumns, $compareColumns
       }
       else {
-         return $dataAdapterList
+         return $dataAdapterList, $sqlStatementLocation
       }
 
    } # End
@@ -306,7 +263,7 @@ order by p.[property_type] collate Latin1_General_BIN asc,
 
 
 function Compare-SSISProperties {
-   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $true)]
+   [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.DataRow[]])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
@@ -315,17 +272,10 @@ function Compare-SSISProperties {
       [Parameter(Position = 2, Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CommandTimeout = $Script:DefaultCommandTimeout,
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
-      [AllowNull()]
-      [Management.Automation.CallStackFrame] $CallStackFrame = $NULL,
-      [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [int] $CallStackCount = -1
    )
 
    Begin {
-
-      if ($CallStackFrame -eq $NULL) {
-         $CallStackFrame = (gcs)[1]
-      }
 
       if ($CallStackCount -eq -1) {
          $CallStackCount = 2
@@ -340,20 +290,20 @@ function Compare-SSISProperties {
 
    Process {
 
-      $Connection | % {
-         $dbConnList.Add($_)
+      foreach ($conn in $Connection) {
+         $dbConnList.Add($conn)
       }
 
    }
 
    End {
    
-      [Data.Common.DbDataAdapter[]] $dataAdapters, [string[]] $matchColumns, [string[]] $compareColumns = New-DataAdapterForSSISProperties -Connection $dbConnList -CommandTimeout $CommandTimeout -CallStackFrame $CallStackFrame -ErrorAction 'Continue'
+      [Data.Common.DbDataAdapter[]] $dataAdapters, [Management.Automation.CallStackFrame] $sqlStatementLocation, [string[]] $matchColumns, [string[]] $compareColumns = New-DataAdapterForSSISProperties -Connection $dbConnList -CommandTimeout $CommandTimeout -CallStackCount $CallStackCount
       if ($?) {
 
       [Collections.Generic.List[object]] $objList = New-Object -TypeName 'Collections.Generic.List[object]'
 
-      Compare-DataFromTwoDataAdapters -DatabaseName 'SSISDB' -DataAdapters $dataAdapters -MatchColumns $matchColumns -CompareColumns $compareColumns `
+      Compare-DataFromTwoDataAdapters -DatabaseName 'SSISDB' -DataAdapters $dataAdapters -MatchColumns $matchColumns -CompareColumns $compareColumns -SQLStatementLocation $sqlStatementLocation -CallStackCount $CallStackCount `
          -WhenMatched {
             param([Data.DataRow] $row1, [Data.DataRow] $row2, [int] $same, [int] $diff)
             if ($diff -eq 0) {
@@ -388,11 +338,11 @@ function Compare-SSISProperties {
                [Object] $obj = New-Object -TypeName 'PSObject' -Property ([ordered]@{
                   'MatchStatus'                        = 'Extra / Missing'
                   'Server_1'                           = $servers[0]
-                  'ServerName_1'                       = $row1['ServerName']
-                  'property_type_1'                    = $row1['property_type']
-                  'property_name_1'                    = $row1['property_name']
-                  'property_value_1'                   = $row1['property_value']
-                  'Alert_1'                            = $row1['ALERT']
+                  'ServerName_1'                       = $row['ServerName']
+                  'property_type_1'                    = $row['property_type']
+                  'property_name_1'                    = $row['property_name']
+                  'property_value_1'                   = $row['property_value']
+                  'Alert_1'                            = $row['ALERT']
                   'property_type_2'                    = ''
                   'property_name_2'                    = ''
                   'property_value_2'                   = ''
@@ -411,11 +361,12 @@ function Compare-SSISProperties {
                   'property_name_1'                    = ''
                   'property_value_1'                   = ''
                   'Alert_1'                            = ''
-                  'property_type_2'                    = $row2['property_type']
-                  'property_name_2'                    = $row2['property_name']
-                  'property_value_2'                   = $row2['property_value']
-                  'Alert_2'                            = $row2['ALERT']
+                  'property_type_2'                    = $row['property_type']
+                  'property_name_2'                    = $row['property_name']
+                  'property_value_2'                   = $row['property_value']
+                  'Alert_2'                            = $row['ALERT']
                   'ServerName_2'                       = $row['ServerName']
+                  'Server_2'                           = $servers[1]
                   'Comparison'                         = ''
                })
             }
