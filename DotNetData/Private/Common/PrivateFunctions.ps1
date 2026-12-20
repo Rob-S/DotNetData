@@ -446,14 +446,14 @@ function Import-Dll {
 }
 
 
-function Get-CredentialForUserName {
+function Get-CredentialsForUsername {
    [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Management.Automation.PSCredential])]
    Param (
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $false)]
-      [String] $UserName = [NullString]::Value,
+      [String] $Username = [NullString]::Value,
       [Parameter(Position = 1, Mandatory = $false, ValueFromPipeline = $false)]
-      [String] $Server = [NullString]::Value,
+      [String] $HostName = [NullString]::Value,
       [Parameter(Position = 2, Mandatory = $false, ValueFromPipeline = $false)]
       [AllowNull()]
       [AllowEmptyString()]
@@ -476,31 +476,31 @@ function Get-CredentialForUserName {
    }
 
 
-   [String] $credFilePath = Join-Path -Path $env:USERPROFILE -ChildPath 'Credentials' | Join-Path -ChildPath "${UserName}.creds"
+   [String] $credFilePath = Join-Path -Path $env:USERPROFILE -ChildPath 'Credentials' | Join-Path -ChildPath "${Username}.creds"
    [Management.Automation.CallStackFrame] $csf0 = (gcs)[0]; [Boolean] $exists = Test-Path -LiteralPath $credFilePath -PathType 'Leaf'
    if ($exists) {
 
       [Collections.Hashtable] $credMap = Import-Clixml -LiteralPath $credFilePath
-      [string] $lowerServer = $Server.ToLower()
-      [Management.Automation.CallStackFrame] $csf0 = (gcs)[0]; if ($credMap.ContainsKey($lowerServer) -and [NullString]::Value, $null -notcontains $credMap[$lowerServer].Password) {
-         [object] $obj = $credMap[$lowerServer]
+      [string] $lowerHostName = $HostName.ToLower()
+      [Management.Automation.CallStackFrame] $csf0 = (gcs)[0]; if ($credMap.ContainsKey($lowerHostName) -and [NullString]::Value, $null -notcontains $credMap[$lowerHostName].Password) {
+         [object] $obj = $credMap[$lowerHostName]
          $csf0 = (gcs)[0]; if ($null -eq $obj) {
-            [String] $msg = "$($MyInvocation.MyCommand.Name): Null value retrieved from password file `"${credFilePath}`" for UserName '${UserName}' Server '${Server}'"
+            [String] $msg = "$($MyInvocation.MyCommand.Name): Null value retrieved from password file `"${credFilePath}`" for Username '${Username}' Host Name '${HostName}'"
          }
       }
       elseif ($credMap.ContainsKey('') -and [NullString]::Value, $null -notcontains $credMap[''].Password) {
          [object] $obj = $credMap['']
          $csf0 = (gcs)[0]; if ($null -eq $obj) {
-            [String] $msg = "Null value retrieved from password file `"${credFilePath}`" for default for UserName '${UserName}'"
+            [String] $msg = "Null value retrieved from password file `"${credFilePath}`" for default for Username '${Username}'"
          }
       }
       else {
          [object] $obj = $null
-         if ($null -eq $Server) {
-            [String] $msg = "For user '${UserName}' credentials, Server not specified and no default exists."
+         if ($null -eq $HostName) {
+            [String] $msg = "For user '${Username}' credentials, Host Name not specified and no default exists."
          }
          else {
-            [String] $msg = "For user '${UserName}', no credentials found for Server '${Server}' and no default fallback exists."
+            [String] $msg = "For user '${Username}', no credentials found for Host Name '${HostName}' and no default fallback exists."
          }
       }
 
@@ -518,7 +518,7 @@ function Get-CredentialForUserName {
       else {
       # Error Message with location of calling statement
          [string[]] $msgs = @(
-            "For user '${UserName}', 'Credentials' node is missing for Server '${Server}'."
+            "For user '${Username}', 'Credentials' node is missing for Host Name '${HostName}'."
             Get-CallStackFunctionAndLocation -CallStackCount $CallStackCount
          )
          Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -Category ([Management.Automation.ErrorCategory]::InvalidArgument) -CategoryReason 'Null password' -CategoryActivity $($MyInvocation.MyCommand.Name) -CategoryTargetName $credFilePath -CategoryTargetType 'Password File'
@@ -531,7 +531,7 @@ function Get-CredentialForUserName {
          "$($MyInvocation.MyCommand.Name): Missing password file `"${credFilePath}`""
          Get-CallStackFunctionAndLocation -CallStackCount $CallStackCount
       )
-      [String] $activity = 'Get-CredentialForUserName'
+      [String] $activity = 'Get-CredentialsForUsername'
       Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -Category ([Management.Automation.ErrorCategory]::ObjectNotFound) -CategoryReason 'Missing password file' -CategoryActivity $activity -CategoryTargetName $credFilePath -CategoryTargetType 'Password File'
    } # else (-not $exists)
 

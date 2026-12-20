@@ -11,7 +11,7 @@ function New-SqlServerConnection {
    [OutputType([Data.Common.DbConnection[]])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
-      [String[]] $Server,
+      [String[]] $HostName,
       [Parameter(Position = 1, Mandatory = $false, ValueFromPipeline = $false)]
       [ValidateRange(-1,65535)]
       [Int] $Port = -1,
@@ -70,15 +70,15 @@ function New-SqlServerConnection {
 
    Process {
 
-   # When $Server is from "-Server" parameter, each item in [String[]] $Server list is processed separately
-   # for each item, return a single connection for just one name in $queue (vs. adding all $Server items to $queue at once)
+   # When $HostName is from "-HostName" parameter, each item in [String[]] $HostName list is processed separately
+   # for each item, return a single connection for just one name in $queue (vs. adding all $HostName items to $queue at once)
 
-      foreach ($aServer in $Server) {
+      foreach ($aHostName in $HostName) {
 
          $queue.Clear()
          $alreadyBeingTried.Clear()
-         $queue.Enqueue($aServer)
-         [void] $alreadyBeingTried.Add($aServer)
+         $queue.Enqueue($aHostName)
+         [void] $alreadyBeingTried.Add($aHostName)
 
          if ($null -eq $Script:sscsb) {
             Write-Output -InputObject ([Data.Common.DbConnection] $null)
@@ -86,15 +86,15 @@ function New-SqlServerConnection {
          else { # $null -ne $Script:sscsb
 
             while ($queue.Count -gt 0) {
-               [String] $tryServer = $queue.Dequeue()
-               Write-Verbose -Message "tryServer: ${tryServer}"
+               [String] $tryHostName = $queue.Dequeue()
+               Write-Verbose -Message "tryHostName: ${tryHostName}"
 
-               Initialize-SqlServerConnectionStringBuilder -ConnectionStringBuilder $Script:sscsb
+               Initialize-SqlHostNameConnectionStringBuilder -ConnectionStringBuilder $Script:sscsb
                if ($Port -lt 0) {
-                  $Script:sscsb['Data Source'] = $tryServer
+                  $Script:sscsb['Data Source'] = $tryHostName
                }
                else {
-                  $Script:sscsb['Data Source'] = "${tryServer},${Port}"
+                  $Script:sscsb['Data Source'] = "${tryHostName},${Port}"
                }
                if (-not [String]::IsNullOrEmpty($DatabaseName)) {
                   $Script:sscsb['Initial Catalog'] = $DatabaseName
@@ -108,9 +108,9 @@ function New-SqlServerConnection {
                   'UserName' {
                      $Script:sscsb['Integrated Security'] = $false
                      $Script:sscsb['User ID'] = $UserName
-                     [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -Server $aServer -CallStackCount $CallStackCount
+                     [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -HostName $aHostName -CallStackCount $CallStackCount
                      if ($null -eq $Credential -or [String]::IsNullOrWhiteSpace($Credential.GetNetworkCredential().Password)) {
-                        Write-Error -Message "Connection for server '${tryServer}' not created due to missing credentials for UserName '${UserName}'" -CategoryReason 'Missing credentials' -CategoryTargetName $MyInvocation.MyCommand.Name -CategoryTargetType 'Credentials'
+                        Write-Error -Message "Connection for server '${tryHostName}' not created due to missing credentials for UserName '${UserName}'" -CategoryReason 'Missing credentials' -CategoryTargetName $MyInvocation.MyCommand.Name -CategoryTargetType 'Credentials'
                         return
                      }
                      else {
@@ -143,8 +143,8 @@ function New-SqlServerConnection {
                Try {
                   $conn.Open()
                   if ($conn.State -eq 'Open') {
-                     if ($tryServer -ne $aServer) {
-                        Write-Warning -Message "$($MyInvocation.MyCommand.Name): Connection with DNS Name ${tryServer} was successful but ${aServer} was not$([Environment]::NewLine)         SPN for ${aServer} may be missing$([Environment]::NewLine)         Check with: setspn -Q `"MSSQLSvc/${aServer}`"$([Environment]::NewLine)         Compare to: setspn -Q `"MSSQLSvc/${tryServer}`""
+                     if ($tryHostName -ne $aHostName) {
+                        Write-Warning -Message "$($MyInvocation.MyCommand.Name): Connection with DNS Name ${tryHostName} was successful but ${aHostName} was not$([Environment]::NewLine)         SPN for ${aHostName} may be missing$([Environment]::NewLine)         Check with: setspn -Q `"MSSQLSvc/${aHostName}`"$([Environment]::NewLine)         Compare to: setspn -Q `"MSSQLSvc/${tryHostName}`""
                      }
                   }
                   else {
@@ -156,7 +156,7 @@ function New-SqlServerConnection {
                         "Connection.Database         = $($conn.Database)"
                         "Connection.ConnectionString = $($conn.ConnectionString)"
                      )
-                     Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -Category ([Management.Automation.ErrorCategory]::OpenError) -CategoryReason 'SqlConnection.Open failed' -CategoryTargetName $tryServer -CategoryTargetType 'Server'
+                     Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -Category ([Management.Automation.ErrorCategory]::OpenError) -CategoryReason 'SqlConnection.Open failed' -CategoryTargetName $tryHostName -CategoryTargetType 'HostName'
                   }
                # Return the Connection regardless of State 'Open' or not
                   Write-Output -InputObject $conn
@@ -164,20 +164,20 @@ function New-SqlServerConnection {
                } # Try
                Catch {
                   [Management.Automation.ErrorRecord] $er = $_
-                  Write-Error -ErrorRecord $er -CategoryTargetName $tryServer -CategoryTargetType 'Server'
+                  Write-Error -ErrorRecord $er -CategoryTargetName $tryHostName -CategoryTargetType 'HostName'
                   if ($er.FullyQualifiedErrorId -eq 'SqlException') {
-                     Write-Warning -Message "${tryServer} HResult $('0x{0:x8}' -f $er.Exception.HResult) $($er.Exception.Message)"
+                     Write-Warning -Message "${tryHostName} HResult $('0x{0:x8}' -f $er.Exception.HResult) $($er.Exception.Message)"
                      if ($er.Exception.HResult -eq 0x80131501) {
                         # Login failed. The login is from an untrusted domain and cannot be used with Windows authentication.
 
-                     # Check for DNS CNAME record with this $tryServer as an alias for a canonical name
-                        [Object[]] $dnsRecords = Resolve-DnsName -Name $tryServer -Type 'CNAME' -Verbose:$false
+                     # Check for DNS CNAME record with this $tryHostName as an alias for a canonical name
+                        [Object[]] $dnsRecords = Resolve-DnsName -Name $tryHostName -Type 'CNAME' -Verbose:$false
                            # Object[ Microsoft.DnsClient.Commands.DnsRecord_PTR | Microsoft.DnsClient.Commands.DnsRecord_A ]
                         if ($null -eq $dnsRecords) {
-                           Write-Warning -Message "SqlServerConnection.ps1: No CNAME DNS records for DNS name '${tryServer}'"
+                           Write-Warning -Message "SqlServerConnection.ps1: No CNAME DNS records for DNS name '${tryHostName}'"
                         } # if ($null -eq $dnsRecords)
                         else { # $null -ne $dnsRecords
-                           Write-Verbose -Message "Resolve-DnsName -Name '${tryServer}' -Type 'CNAME' - $($dnsRecords.Count) DNS Record(s)"
+                           Write-Verbose -Message "Resolve-DnsName -Name '${tryHostName}' -Type 'CNAME' - $($dnsRecords.Count) DNS Record(s)"
                            $dnsRecords | % {
                               $dnsRecord = $_
                               if ($dnsRecord.Section -eq 'Answer' -and $dnsRecord.Type -eq 'CNAME') {
@@ -190,16 +190,16 @@ function New-SqlServerConnection {
                               }
                            } # % $dnsRecords
 
-                        # Search for any DNS alias CNAME records with this $tryServer as the canonical name
+                        # Search for any DNS alias CNAME records with this $tryHostName as the canonical name
                            # TO DO
 
                         # Check for alternate host name(s)
-                           [Object[]] $dnsRecords = Resolve-DnsName -Name $tryServer -Type 'A_AAAA' -Verbose:$false
+                           [Object[]] $dnsRecords = Resolve-DnsName -Name $tryHostName -Type 'A_AAAA' -Verbose:$false
                            if ($null -eq $dnsRecords) {
-                              Write-Warning -Message "SqlServerConnection.ps1: No A_AAAA DNS records for DNS name '${tryServer}'"
+                              Write-Warning -Message "SqlServerConnection.ps1: No A_AAAA DNS records for DNS name '${tryHostName}'"
                            } # if ($null -eq $dnsRecords)
                            else { # $null -ne $dnsRecords
-                           Write-Verbose -Message "Resolve-DnsName -Name '${tryServer}' -Type 'A_AAAA' - $($dnsRecords.Count) DNS Record(s)"
+                           Write-Verbose -Message "Resolve-DnsName -Name '${tryHostName}' -Type 'A_AAAA' - $($dnsRecords.Count) DNS Record(s)"
                            $dnsRecords | % {
                               $dnsRecord = $_
                               if ($dnsRecord.Section -eq 'Answer') {
@@ -221,7 +221,7 @@ function New-SqlServerConnection {
                                  }
                                  elseif ('A', 'AAAA' -contains $dnsRecord.Type) {
                                  # Look up HostName in DNS
-                                 # If different, it may have a DNS alias CNAME record with this $tryServer as the canonical name
+                                 # If different, it may have a DNS alias CNAME record with this $tryHostName as the canonical name
                                     Write-Verbose -Message "dnsRecord.Name: $($dnsRecord.Name) GetHostEntry('$($dnsRecord.IPAddress)')"
                                     Try {
                                        [Net.IPHostEntry] $ipHostEntry = [System.Net.Dns]::GetHostEntry($dnsRecord.IPAddress)
@@ -266,10 +266,10 @@ function New-SqlServerConnection {
                                           if ($ipAddr -ne $dnsRecord.IPAddress) {
                                           }
                                        }
-                                       if ($tryServer -eq 'int.da1sans01pav.stsky.biz') {
+                                       if ($tryHostName -eq 'int.da1sans01pav.stsky.biz') {
                                           [String] $anotherToTry = 'da1sans01pav.stsky.biz'
                                           if ($alreadyBeingTried -notcontains $anotherToTry) {
-                                             Write-Warning -Message "${tryServer} is a canonical name for an alias with a DNS CNAME record ${anotherToTry}"
+                                             Write-Warning -Message "${tryHostName} is a canonical name for an alias with a DNS CNAME record ${anotherToTry}"
                                              $queue.Enqueue($anotherToTry)
                                              [void] $alreadyBeingTried.Add($anotherToTry)
                                           }
@@ -291,7 +291,7 @@ function New-SqlServerConnection {
 
          } # else ($null -ne $Script:sscsb)
 
-      } # foreach ($aServer in $Server)
+      } # foreach ($aHostName in $HostName)
 
    } # Process
 

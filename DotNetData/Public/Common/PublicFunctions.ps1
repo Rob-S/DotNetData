@@ -319,7 +319,7 @@ function Set-DotNetDataConfiguration {
 } # function Set-DotNetDataConfiguration
 
 
-<#
+<# Set-DatabaseCredentials
 #>
 
 function Set-DatabaseCredentials {

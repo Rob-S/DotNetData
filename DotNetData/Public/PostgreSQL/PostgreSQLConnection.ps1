@@ -15,14 +15,14 @@ Install-Package -Name 'Npgsql' -RequiredVersion '4.0.12' -Source 'nuget.org' -Sc
 
 $Script:pgcsb = $null
 
-function New-PostgreSqlConnection {
+function New-PostgreSQLConnection {
    [CmdletBinding(PositionalBinding = $false, SupportsShouldProcess = $false)]
    [OutputType([Data.Common.DbConnection[]])]
    Param(
       [Parameter(Mandatory = $false, ValueFromPipeline = $false)]
       [Switch] $Redshift,
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
-      [String[]] $Server,
+      [String[]] $HostName,
       [Parameter(Position = 1, Mandatory = $false, ValueFromPipeline = $false)]
       [ValidateRange(-1,65535)]
       [int] $Port = -1,
@@ -78,25 +78,25 @@ Add-Type -Path (Join-Path $DllDir "Npgsql.dll")
 
 # IMPL: PostgreSQL Providers classes:
 # Open Source: [Npgsql.NpgsqlConnectionStringBuilder], [Npgsql.NpgsqlConnection]
-# Commercial:  [Devart.Data.PostgreSql.PgSqlConnectionStringBuilder], [Devart.Data.PostgreSql.PgSqlConnection]
+# Commercial:  [Devart.Data.PostgreSQL.PgSqlConnectionStringBuilder], [Devart.Data.PostgreSQL.PgSqlConnection]
 
       if ($null -eq $Script:pgcsb) {
          [Npgsql.NpgsqlConnectionStringBuilder] $Script:pgcsb = New-Object -TypeName 'Npgsql.NpgsqlConnectionStringBuilder'
       }
 
-      [Boolean] $writeServerArray = $false
+      [Boolean] $writeHostNameArray = $false
 
    } # Begin
 
    Process {
 
-   # When $Server is from "-Server" parameter, each item in [String[]] $Server list is processed separately
+   # When $HostName is from "-HostName" parameter, each item in [String[]] $HostName list is processed separately
 
-      foreach ($aServer in $Server) {
+      foreach ($aHostName in $HostName) {
 
-         if ($null -eq $aServer) {
-            Write-Warning -Message 'An item in the $Server array should not be null'
-            $writeServerArray = $true
+         if ($null -eq $aHostName) {
+            Write-Warning -Message 'An item in the $HostName array should not be null'
+            $writeHostNameArray = $true
             return
          }
 
@@ -105,13 +105,13 @@ Add-Type -Path (Join-Path $DllDir "Npgsql.dll")
          } # if ($null -eq $Script:pgcsb)
          else { # $null -ne $Script:pgcsb
 
-            Initialize-PostgreSqlConnectionStringBuilder -ConnectionStringBuilder $Script:pgcsb
+            Initialize-PostgreSQLConnectionStringBuilder -ConnectionStringBuilder $Script:pgcsb
 
-            $Script:pgcsb['Host'] = $aServer
-               # 'Host' preferred vs. 'Server'
+            $Script:pgcsb['Host'] = $aHostName
+               # 'Host' preferred vs. 'HostName'
                # In C#: NpgsqlConnectionStringBuilder only exposes .Host as a strongly-typed property.
-               #    Trying to access builder.Server directly in C# code will cause an error
-               #    unless you use the string indexer (builder["Server"] = "...")
+               #    Trying to access builder.HostName directly in C# code will cause an error
+               #    unless you use the string indexer (builder["HostName"] = "...")
 
          # For Redshift, the default port is 5439 rather than 5432; ServerCompatibilityMode ensures the driver handles Redshift's older underlying system tables smoothly
 
@@ -132,7 +132,7 @@ Add-Type -Path (Join-Path $DllDir "Npgsql.dll")
 
             $Script:pgcsb['Database'] = $DatabaseName
 
-            [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -Server $aServer -CallStackCount $CallStackCount
+            [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -HostName $aHostName -CallStackCount $CallStackCount
             if ($null -eq $Credential) {
                return $null
             }
@@ -156,7 +156,7 @@ Add-Type -Path (Join-Path $DllDir "Npgsql.dll")
                [Management.Automation.CallStackFrame] $csf0 = (gcs)[0]; $conn.Open()
                if ($conn.State -ne 'Open') {
                   [String[]] $msgs = @(
-                     "conn.Open() with Server=${aServer}"
+                     "conn.Open() with HostName=${aHostName}"
                      "Connection.Type             = $($conn.GetType().FullName)"
                      "Connection.State            = $($conn.State)"
                      "Connection.DataSource       = $($conn.DataSource)"
@@ -164,13 +164,13 @@ Add-Type -Path (Join-Path $DllDir "Npgsql.dll")
                      "Connection.ConnectionString = $($conn.ConnectionString)"
                      Get-CallStackFunctionAndLocation -CallStackFrame $csf0 -CallStackCount $CallStackCount
                   )
-                  Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -Category ([Management.Automation.ErrorCategory]::OpenError) -CategoryReason 'MySqlConnection.Open failed' -CategoryActivity $($MyInvocation.MyCommand.Name) -CategoryTargetName $aServer -CategoryTargetType 'Server'
+                  Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -Category ([Management.Automation.ErrorCategory]::OpenError) -CategoryReason 'MySqlConnection.Open failed' -CategoryActivity $($MyInvocation.MyCommand.Name) -CategoryTargetName $aHostName -CategoryTargetType 'HostName'
                }
             }
             Catch {
                [Management.Automation.ErrorRecord] $er = $_
                $msgs = @(
-                  "[Npgsql.NpgsqlConnection].Open() threw an error", "Server: ${aServer}"
+                  "[Npgsql.NpgsqlConnection].Open() threw an error", "HostName: ${aHostName}"
                   Get-CallStackFunctionAndLocation -CallStackFrame $csfTry -CallStackCount $CallStackCount
                )
                Write-Warning -Message ($msgs -join "$([Environment]::NewLine)         ")
@@ -183,21 +183,21 @@ Add-Type -Path (Join-Path $DllDir "Npgsql.dll")
 
          } # else ($null -ne $Script:pgcsb)
 
-      } # foreach ($aServer in $Server)
+      } # foreach ($aHostName in $HostName)
 
    } # Process
 
    End {
 
-      if ($writeServerArray) {
-         Write-Warning -Message 'Server List'
+      if ($writeHostNameArray) {
+         Write-Warning -Message 'Host Name List'
          [int] $i = -1
-         $Server | % {
+         $HostName | % {
             $i += 1
-            Write-Warning -Message "Server[${i}]: ${_}"
+            Write-Warning -Message "HostName[${i}]: ${_}"
          }      
       }
 
    } # End
 
-} # function New-PostgreSqlConnection
+} # function New-PostgreSQLConnection

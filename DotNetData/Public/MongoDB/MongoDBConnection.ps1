@@ -13,7 +13,7 @@ function New-MongoDBConnection {
    [OutputType([Data.Common.DbConnection[]])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $false)]
-      [String] $Server,
+      [String] $HostName,
       [Parameter(Position = 1, Mandatory = $false, ValueFromPipeline = $false)]
       [ValidateRange(-1,65535)]
       [int] $Port = -1,
@@ -65,10 +65,10 @@ function New-MongoDBConnection {
 
    Process {
 
-   # When $Server is from "-Server" parameter, each item in [String[]] $Server list is processed separately
-   # for each item, return a single connection for just one name in $queue (vs. adding all $Server items to $queue at once)
+   # When $HostName is from "-HostName" parameter, each item in [String[]] $HostName list is processed separately
+   # for each item, return a single connection for just one name in $queue (vs. adding all $HostName items to $queue at once)
 
-      foreach ($aServer in $Server) {
+      foreach ($aHostName in $HostName) {
 
          if ($null -eq $Script:mdcsb) {
             Write-Output -InputObject ([Data.Common.DbConnection] $null)
@@ -77,13 +77,13 @@ function New-MongoDBConnection {
 
             Initialize-MongoDBConnectionStringBuilder -ConnectionStringBuilder $Script:mdcsb
 
-            $Script:mdcsb['Server'] = $Server
+            $Script:mdcsb['HostName'] = $HostName
             if ($Port -ge 0) {
                $Script:mdcsb['Port'] = $Port
             }
             $Script:mdcsb['Database'] = $DatabaseName
             $Script:mdcsb['UserID'] = $UserName
-            [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -Server $aServer -CallStackCount $CallStackCount
+            [Management.Automation.PSCredential] $Credential = Get-CredentialForUserName -UserName $UserName -HostName $aHostName -CallStackCount $CallStackCount
             if ($null -eq $Credential) {
                return $null
             }
@@ -107,12 +107,12 @@ function New-MongoDBConnection {
                      "Connection.Database         = $($conn.Database)"
                      "Connection.ConnectionString = $($conn.ConnectionString)"
                   )
-                  Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -Category ([Management.Automation.ErrorCategory]::ConnectionError) -CategoryReason 'MongoDBConnection.Open failed' -CategoryTargetName $server -CategoryTargetType 'Server'
+                  Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -Category ([Management.Automation.ErrorCategory]::ConnectionError) -CategoryReason 'MongoDBConnection.Open failed' -CategoryTargetName $server -CategoryTargetType 'HostName'
                }
             }
             Catch {
                [Management.Automation.ErrorRecord] $er = $_
-               Write-Error -ErrorRecord $er -CategoryTargetName $server -CategoryTargetType 'Server'
+               Write-Error -ErrorRecord $er -CategoryTargetName $server -CategoryTargetType 'HostName'
             }
 
          # Return the Connection regardless of State 'Open' or not
@@ -121,7 +121,7 @@ function New-MongoDBConnection {
 
          } # else ($null -ne $Script:mdcsb)
 
-      } # foreach ($aServer in $Server)
+      } # foreach ($aHostName in $HostName)
 
    } # Process
 

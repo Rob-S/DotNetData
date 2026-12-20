@@ -9,7 +9,7 @@ function New-OracleConnection {
    [OutputType([Data.Common.DbConnection[]])]
    Param(
       [Parameter(Position = 0, Mandatory = $true, ValueFromPipeline = $true)]
-      [String[]] $Server,
+      [String[]] $HostName,
       [Parameter(Position = 1, Mandatory = $false, ValueFromPipeline = $false)]
       [ValidateRange(-1,65535)]
       [Int] $Port = -1,
@@ -40,10 +40,10 @@ function New-OracleConnection {
 
    Process {
 
-   # When $Server is from "-Server" parameter, each item in [String[]] $Server list is processed separately
-   # for each item, return a single connection for just one name in $queue (vs. adding all $Server items to $queue at once)
+   # When $HostName is from "-HostName" parameter, each item in [String[]] $HostName list is processed separately
+   # for each item, return a single connection for just one name in $queue (vs. adding all $HostName items to $queue at once)
 
-      foreach ($aServer in $Server) {
+      foreach ($aHostName in $HostName) {
 
          if ($null -eq $Script:ocsb) {
             Write-Output -InputObject ([Data.Common.DbConnection] $null)
@@ -69,13 +69,13 @@ function New-OracleConnection {
                      "Connection.Database         = $($conn.Database)"
                      "Connection.ConnectionString = $($conn.ConnectionString)"
                   )
-                  Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -Category ([Management.Automation.ErrorCategory]::ConnectionError) -CategoryReason 'OracleConnection.Open failed' -CategoryTargetName $aServer -CategoryTargetType 'Server'
+                  Write-Error -Message ($msgs -join "$([Environment]::NewLine)         ") -Category ([Management.Automation.ErrorCategory]::ConnectionError) -CategoryReason 'OracleConnection.Open failed' -CategoryTargetName $aHostName -CategoryTargetType 'HostName'
                }
                return
             } # Try
             Catch {
                [Management.Automation.ErrorRecord] $er = $_
-               Write-Error -ErrorRecord $er -CategoryTargetName $aServer -CategoryTargetType 'Server'
+               Write-Error -ErrorRecord $er -CategoryTargetName $aHostName -CategoryTargetType 'HostName'
             } # Catch
 
          # Return the Connection regardless of State 'Open' or not
@@ -84,7 +84,7 @@ function New-OracleConnection {
 
          } # else ($null -ne $Script:ocsb)
 
-      } # foreach ($aServer in $Server)
+      } # foreach ($aHostName in $HostName)
 
    } # Process
 
